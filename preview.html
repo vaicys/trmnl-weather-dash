@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRMNL Weather — Manegg</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #e9e9e7;
+      color: #111;
+      font-family: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 16px 36px;
+      gap: 18px;
+    }
+
+    .toolbar {
+      width: 100%;
+      max-width: 960px;
+      background: #fff;
+      border: 1px solid #d4d4d0;
+      border-radius: 10px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px 18px;
+      font-size: 13px;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar-label {
+      font-weight: 700;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #555;
+      margin-right: 2px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid #bbb;
+      background: #fff;
+      color: #111;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn:hover {
+      background: #f3f3f1;
+    }
+
+    .btn.active {
+      background: #111;
+      color: #fff;
+      border-color: #111;
+    }
+
+    .bezel {
+      background: #1c1c1c;
+      padding: 18px;
+      border-radius: 14px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18);
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .bezel-meta {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      color: #aaa;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 0 2px;
+    }
+
+    .device-frame {
+      width: 800px;
+      height: 480px;
+      background: #fff;
+      overflow: hidden;
+      border: 1px solid #000;
+    }
+
+    .device-frame--x {
+      /* Exact 4:3 aspect ratio of TRMNL X (1872x1404), scaled 0.5x for desktop viewing */
+      width: 936px;
+      height: 702px;
+    }
+
+    .device-frame--eink {
+      filter: grayscale(100%) contrast(1000%);
+    }
+
+    .device-frame iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="toolbar-group" id="scenario-buttons">
+      <span class="toolbar-label">Source</span>
+      <button class="btn" data-scenario="live" type="button">Live (Manegg)</button>
+    </div>
+
+    <div class="toolbar-group" id="transit-buttons">
+      <span class="toolbar-label">Transit</span>
+      <button class="btn" data-transit="off" type="button">Off</button>
+      <button class="btn" data-transit="normal" type="button">Normal</button>
+      <button class="btn" data-transit="delayed" type="button">Delayed</button>
+      <button class="btn" data-transit="disrupted" type="button">Disrupted</button>
+    </div>
+
+    <div class="toolbar-group">
+      <span class="toolbar-label">Device</span>
+      <button class="btn active" id="btn-dev-og" type="button">TRMNL OG (800×480)</button>
+      <button class="btn" id="btn-dev-x" type="button">TRMNL X (4:3)</button>
+    </div>
+
+    <div class="toolbar-group">
+      <button class="btn" id="btn-eink" type="button">1-Bit E-Ink Sim</button>
+      <button class="btn" id="btn-raw" type="button">Open Raw HTML ↗</button>
+    </div>
+  </div>
+
+  <div class="bezel">
+    <div class="device-frame" id="device-frame">
+      <iframe id="dashboard-iframe" title="TRMNL Weather Dashboard"></iframe>
+    </div>
+    <div class="bezel-meta">
+      <span id="meta-url">?scenario=heavy-rain-windy&amp;transit=1</span>
+      <span id="meta-size">TRMNL OG · 800 × 480 px</span>
+    </div>
+  </div>
+
+  <script>
+    // ---- Inlined modules from src/ ----
+    /**
+ * Minimal 1-bit monochrome Swiss line-illustration SVG icons.
+ */
+
+const svg = (body, cls = "", box = "0 0 64 64") =>
+  `<svg${cls ? ` class="${cls}"` : ""} viewBox="${box}" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
+
+const CLOUD = (y = 35, sw = 3.2) =>
+  `<path d="M17 ${y}H48C53 ${y} 57 ${y - 4} 57 ${y - 9}C57 ${y - 13.7} 53.4 ${y - 17.6} 48.8 ${y - 18}C47.4 ${y - 24.8} 41.4 ${y - 30} 34.2 ${y - 30}C27.3 ${y - 30} 21.6 ${y - 25.3} 20 ${y - 18.8}C14.4 ${y - 18.3} 10 ${y - 13.8} 10 ${y - 8.2}C10 ${y - 3.6} 13.1 ${y} 17 ${y}Z" stroke="currentColor" stroke-width="${sw}" stroke-linejoin="round"/>`;
+
+const FLAKE = (cx, cy, r) => {
+  const dx = +(r * 0.866).toFixed(1);
+  const dy = +(r * 0.5).toFixed(1);
+  return `<line x1="${cx}" y1="${cy - r}" x2="${cx}" y2="${cy + r}"/>` +
+    `<line x1="${cx - dx}" y1="${cy - dy}" x2="${cx + dx}" y2="${cy + dy}"/>` +
+    `<line x1="${cx + dx}" y1="${cy - dy}" x2="${cx - dx}" y2="${cy + dy}"/>`;
+};
+
+const WEATHER_BODIES = {
+  sunny: `<circle cx="32" cy="32" r="12" stroke="currentColor" stroke-width="3.2"/>
+    <g stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+      <line x1="32" y1="6" x2="32" y2="14"/><line x1="32" y1="50" x2="32" y2="58"/>
+      <line x1="6" y1="32" x2="14" y2="32"/><line x1="50" y1="32" x2="58" y2="32"/>
+      <line x1="13.6" y1="13.6" x2="19.3" y2="19.3"/><line x1="44.7" y1="44.7" x2="50.4" y2="50.4"/>
+      <line x1="50.4" y1="13.6" x2="44.7" y2="19.3"/><line x1="19.3" y1="44.7" x2="13.6" y2="50.4"/>
+    </g>`,
+
+  "partly-cloudy": `<circle cx="23" cy="24" r="8" stroke="currentColor" stroke-width="3"/>
+    <g stroke="currentColor" stroke-width="3" stroke-linecap="round">
+      <line x1="23" y1="8" x2="23" y2="12"/><line x1="7" y1="24" x2="11" y2="24"/>
+      <line x1="11.7" y1="12.7" x2="14.5" y2="15.5"/><line x1="34.3" y1="12.7" x2="31.5" y2="15.5"/>
+      <line x1="11.7" y1="35.3" x2="14.5" y2="32.5"/>
+    </g>
+    <path d="M22 49H48.5C53.2 49 57 45.2 57 40.5C57 36.1 53.6 32.4 49.3 32.1C48.1 25.8 42.6 21 36 21C29.7 21 24.4 25.4 23 31.3C18.5 31.8 15 35.6 15 40.2C15 45.1 18.1 49 22 49Z" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/>`,
+
+  cloudy: `<path d="M36 22C37.5 16.8 42.3 13 48 13C53.5 13 58 17.5 58 23C58 26.8 55.9 30 52.8 31.7" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M17 48H46C51.5 48 56 43.5 56 38C56 32.8 52 28.5 46.9 28.1C45.4 20.6 38.8 15 31 15C23.5 15 17.2 20.2 15.5 27.2C9.6 27.7 5 32.6 5 38.6C5 43.8 10.9 48 17 48Z" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/>`,
+
+  fog: `${CLOUD(34)}<g stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+      <line x1="10" y1="42" x2="54" y2="42"/><line x1="16" y1="50" x2="48" y2="50"/><line x1="12" y1="58" x2="42" y2="58"/>
+    </g>`,
+
+  drizzle: `${CLOUD(36)}<g stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
+      <line x1="21" y1="43" x2="19.5" y2="47"/><line x1="33" y1="43" x2="31.5" y2="47"/><line x1="45" y1="43" x2="43.5" y2="47"/>
+      <line x1="17" y1="53" x2="15.5" y2="57"/><line x1="29" y1="53" x2="27.5" y2="57"/><line x1="41" y1="53" x2="39.5" y2="57"/>
+    </g>`,
+
+  "heavy-rain": `${CLOUD(33, 3.4)}<g stroke="currentColor" stroke-width="3.4" stroke-linecap="round">
+      <line x1="16" y1="39" x2="10" y2="55"/><line x1="26" y1="39" x2="20" y2="55"/><line x1="36" y1="39" x2="30" y2="55"/>
+      <line x1="46" y1="39" x2="40" y2="55"/><line x1="55" y1="39" x2="49" y2="55"/>
+    </g>
+    <g stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+      <line x1="8" y1="60" x2="14" y2="60"/><line x1="26" y1="60" x2="34" y2="60"/><line x1="46" y1="60" x2="52" y2="60"/>
+    </g>`,
+
+  thunderstorm: `${CLOUD(33, 3.4)}<path d="M35 36L25 49H33L29 61L42 46H34L35 36Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+    <g stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+      <line x1="17" y1="39" x2="12" y2="52"/><line x1="49" y1="39" x2="44" y2="52"/>
+    </g>`,
+
+  snow: `${CLOUD(35)}<g stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+      ${FLAKE(20, 48, 6)}${FLAKE(36, 52, 6)}${FLAKE(48, 45, 4)}
+    </g>`,
+
+  sleet: `${CLOUD(35)}<g stroke="currentColor" stroke-width="3" stroke-linecap="round">
+      <line x1="20" y1="42" x2="16" y2="54"/><line x1="46" y1="42" x2="42" y2="54"/>
+    </g>
+    <g stroke="currentColor" stroke-width="2.5" stroke-linecap="round">${FLAKE(33, 50, 6)}</g>`,
+};
+
+const UI_BODIES = {
+  windy: {
+    box: "0 0 48 48",
+    body: `<path d="M6 16H32C36 16 39 13.2 39 9.8C39 6.5 36.2 4 33 4C30.3 4 28.1 5.8 27.4 8.2" stroke="currentColor" stroke-width="3.8" stroke-linecap="round"/>
+      <path d="M4 25H39C42.5 25 45 27.4 45 30.5C45 33.6 42.5 36 39.2 36C36.6 36 34.5 34.4 33.8 32.1" stroke="currentColor" stroke-width="3.8" stroke-linecap="round"/>
+      <path d="M10 34H25C27.8 34 30 36 30 38.5C30 41 27.8 43 25.2 43C23.1 43 21.4 41.8 20.8 40" stroke="currentColor" stroke-width="3.8" stroke-linecap="round"/>`,
+  },
+  "arrow-up": {
+    box: "0 0 24 24",
+    body: `<path d="M12 19V5M12 5L6 11M12 5L18 11" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+  },
+  "arrow-down": {
+    box: "0 0 24 24",
+    body: `<path d="M12 5V19M12 19L6 13M12 19L18 13" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+  },
+  alert: {
+    box: "0 0 24 24",
+    body: `<path d="M12 3L21.5 20H2.5L12 3Z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+      <line x1="12" y1="9.5" x2="12" y2="14.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="12" cy="17.2" r="1.2" fill="currentColor"/>`,
+  },
+};
+
+const weatherIcon = (name, cls = "") =>
+  svg(WEATHER_BODIES[name] || WEATHER_BODIES.cloudy, cls);
+
+const uiIcon = (name, cls = "") => {
+  const icon = UI_BODIES[name];
+  return icon ? svg(icon.body, cls, icon.box) : "";
+};
+
+    /**
+ * Live MeteoSwiss hybrid weather data client for Zürich Manegg (PLZ 8041).
+ *
+ * Combines:
+ *  1. Official SwissMetNet (SMN) 10-minute live station observations (VQHA80.csv)
+ *     for freshest real-time precipitation, wind speed, and wind gusts (SMA / REH).
+ *  2. MeteoSwiss localized PLZ 8041 forecast (plzDetail) for current icon,
+ *     10-min localized precipitation, remaining-day hourly temps, and 3-hourly transitions.
+ */
+
+const SMN_CSV_URL = "https://data.geo.admin.ch/ch.meteoschweiz.messwerte-aktuell/VQHA80.csv";
+const PLZ_DETAIL_URL = (plz) =>
+  `https://app-prod-ws.meteoswiss-app.ch/v1/plzDetail?plz=${String(plz).padEnd(6, "0")}`;
+
+const TZ = "Europe/Zurich";
+const DEFAULT_PLZ = "8041";
+const DEFAULT_STATIONS = ["SMA", "REH"]; // Zürich/Fluntern, Zürich/Affoltern
+const METEO_HEADERS = {
+  "user-agent": "trmnl-weather-dash/1.0 (+https://github.com)",
+  accept: "application/json, text/plain, */*",
+};
+
+/**
+ * Formats a Date (or epoch ms) into local Europe/Zurich parts.
+ */
+function zurichParts(input) {
+  const date = input instanceof Date ? input : new Date(input);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const get = (type) => parts.find((p) => p.type === type)?.value || "00";
+  const year = get("year");
+  const month = get("month");
+  const day = get("day");
+  const hour = get("hour");
+  const minute = get("minute");
+  return {
+    dateKey: `${year}-${month}-${day}`,
+    time: `${hour}:${minute}`,
+    isoLocal: `${year}-${month}-${day}T${hour}:${minute}:00`,
+  };
+}
+
+/**
+ * Maps official MeteoSwiss icon codes (1–42 day, 101–142 night) to our canonical icon set.
+ */
+function mapMeteoSwissIcon(code) {
+  if (typeof code !== "number" || !Number.isFinite(code)) return "cloudy";
+  const c = code > 100 ? code - 100 : code;
+
+  if (c === 1) return "sunny";
+  if (c === 2 || c === 3 || c === 26) return "partly-cloudy";
+  if (c === 4 || c === 5 || c === 35) return "cloudy";
+  if (c === 27 || c === 28) return "fog";
+  if (c === 6 || c === 9 || c === 14 || c === 17 || c === 29 || c === 32 || c === 33) return "drizzle";
+  if (c === 20 || c === 23) return "heavy-rain";
+  if (c === 7 || c === 10 || c === 15 || c === 18 || c === 21 || c === 24 || c === 31) return "sleet";
+  if (c === 8 || c === 11 || c === 16 || c === 19 || c === 22 || c === 25 || c === 30 || c === 34) return "snow";
+  if (c === 12 || c === 13 || (c >= 36 && c <= 42)) return "thunderstorm";
+  return "cloudy";
+}
+
+/**
+ * Parses MeteoSwiss VQHA80.csv (semicolon-delimited) for the first matching station.
+ */
+function parseSmnCsv(csvText, stationCodes = DEFAULT_STATIONS) {
+  const lines = csvText.trim().split(/\r?\n/);
+  if (lines.length < 2) return null;
+
+  const headers = lines[0].split(";").map((h) => h.trim());
+  const idx = (name) => headers.indexOf(name);
+  const iStation = 0;
+  const iTemp = idx("tre200s0");
+  const iPrecip = idx("rre150z0");
+  const iWind = idx("fu3010z0");
+  const iGust = idx("fu3010z1");
+
+  const byCode = new Map();
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(";");
+    const code = cols[iStation]?.trim();
+    if (stationCodes.includes(code)) byCode.set(code, cols);
+  }
+
+  const num = (cols, i) => {
+    if (i < 0 || !cols[i]) return null;
+    const v = parseFloat(cols[i].trim());
+    return Number.isFinite(v) ? v : null;
+  };
+
+  for (const code of stationCodes) {
+    const cols = byCode.get(code);
+    if (!cols) continue;
+    return {
+      station: code,
+      tempC: num(cols, iTemp),
+      precip10m: num(cols, iPrecip),
+      windKmh: num(cols, iWind),
+      gustKmh: num(cols, iGust),
+    };
+  }
+  return null;
+}
+
+/**
+ * Refines the current weather condition using real-time 10-min precipitation (mm / 10min).
+ */
+function applyLiveRainOverride(condition, precip10m) {
+  if (typeof precip10m !== "number" || !Number.isFinite(precip10m) || precip10m < 0.1) {
+    return condition;
+  }
+  // Keep snow/sleet/thunderstorm intact; promote dry or light rain when real rain is measured
+  if (condition === "thunderstorm" || condition === "snow" || condition === "sleet") {
+    return condition;
+  }
+  if (precip10m >= 0.8) return "heavy-rain";
+  return condition === "heavy-rain" ? "heavy-rain" : "drizzle";
+}
+
+/**
+ * Extracts remaining-day high/low temperature (°C) from PLZ hourly graph (with daily fallback).
+ */
+function extractRemainingDayTemps(plzData, nowMs, todayKey) {
+  const graph = plzData?.graph;
+  const temps = graph?.temperatureMean1h;
+  const start = graph?.start;
+
+  if (Array.isArray(temps) && typeof start === "number") {
+    const remaining = [];
+    for (let i = 0; i < temps.length; i++) {
+      const slotMs = start + i * 3600_000;
+      if (slotMs < nowMs) continue;
+      if (zurichParts(slotMs).dateKey !== todayKey) break;
+      if (typeof temps[i] === "number" && Number.isFinite(temps[i])) {
+        remaining.push(temps[i]);
+      }
+    }
+    if (remaining.length > 0) {
+      return {
+        highC: Math.max(...remaining),
+        lowC: Math.min(...remaining),
+      };
+    }
+  }
+
+  const todayForecast = (plzData?.forecast || plzData?.regionForecast || []).find(
+    (d) => d.dayDate === todayKey
+  );
+  if (todayForecast) {
+    return {
+      highC: todayForecast.temperatureMax,
+      lowC: todayForecast.temperatureMin,
+    };
+  }
+  return null;
+}
+
+/**
+ * Extracts up to 2 next major weather-state transitions for the rest of today.
+ */
+function extractTodayTransitions(plzData, currentCondition, nowMs, todayKey) {
+  const graph = plzData?.graph;
+  const icons = graph?.weatherIcon3hV2 || graph?.weatherIcon3h;
+  const start = graph?.start;
+  if (!Array.isArray(icons) || typeof start !== "number") return [];
+
+  const transitions = [];
+  let prev = currentCondition;
+
+  for (let i = 0; i < icons.length; i++) {
+    const slotMs = start + i * 3 * 3600_000;
+    if (slotMs <= nowMs + 15 * 60_000) continue; // Only future changes (> 15 min ahead)
+    const z = zurichParts(slotMs);
+    if (z.dateKey !== todayKey) break;
+
+    const cond = mapMeteoSwissIcon(icons[i]);
+    if (cond !== prev) {
+      transitions.push({ time: z.time, condition: cond });
+      prev = cond;
+      if (transitions.length >= 2) break;
+    }
+  }
+
+  return transitions;
+}
+
+/**
+ * Normalizes raw MeteoSwiss SMN + PLZ payloads into the dashboard's weather contract.
+ */
+function normalizeMeteoSwiss(plzData, smnData, now = new Date()) {
+  const nowMs = now.getTime();
+  const zNow = zurichParts(nowMs);
+
+  // Current 10-min localized precipitation from PLZ graph (if available)
+  let plzPrecip10m = null;
+  const p10 = plzData?.graph?.precipitation10m;
+  if (Array.isArray(p10) && typeof plzData?.graph?.start === "number") {
+    const slot = Math.floor((nowMs - plzData.graph.start) / 600_000);
+    if (slot >= 0 && slot < p10.length && typeof p10[slot] === "number") {
+      plzPrecip10m = p10[slot];
+    }
+  }
+
+  const livePrecip10m = Math.max(smnData?.precip10m ?? 0, plzPrecip10m ?? 0);
+  const rawIcon = plzData?.currentWeather?.iconV2 ?? plzData?.currentWeather?.icon;
+  const baseCondition = mapMeteoSwissIcon(rawIcon);
+  const condition = applyLiveRainOverride(baseCondition, livePrecip10m);
+
+  // Prefer localized PLZ temperature (matches Manegg elevation ~430m), fall back to SMN
+  const tempC = plzData?.currentWeather?.temperature ?? smnData?.tempC ?? 0;
+  const windKmh = smnData?.windKmh ?? 0;
+  const gustKmh = smnData?.gustKmh ?? 0;
+
+  return {
+    dateIso: zNow.isoLocal,
+    updatedIso: zNow.isoLocal,
+    current: { condition, tempC, windKmh, gustKmh },
+    remainingDay: extractRemainingDayTemps(plzData, nowMs, zNow.dateKey),
+    transitions: extractTodayTransitions(plzData, condition, nowMs, zNow.dateKey),
+  };
+}
+
+/**
+ * Fetches live MeteoSwiss data (SMN 10-min CSV + PLZ detail JSON in parallel).
+ */
+async function fetchMeteoSwiss({ plz = DEFAULT_PLZ, stations = DEFAULT_STATIONS } = {}) {
+  const [plzRes, smnRes] = await Promise.allSettled([
+    fetch(PLZ_DETAIL_URL(plz), { headers: METEO_HEADERS }),
+    fetch(SMN_CSV_URL, { headers: METEO_HEADERS }),
+  ]);
+
+  let plzData = null;
+  if (plzRes.status === "fulfilled" && plzRes.value.ok) {
+    plzData = await plzRes.value.json();
+  }
+
+  let smnData = null;
+  if (smnRes.status === "fulfilled" && smnRes.value.ok) {
+    smnData = parseSmnCsv(await smnRes.value.text(), stations);
+  }
+
+  if (!plzData && !smnData) {
+    throw new Error("Both MeteoSwiss PLZ and SMN sources failed to respond");
+  }
+
+  return normalizeMeteoSwiss(plzData, smnData);
+}
+
+    /**
+ * Live SBB / ZVV transit client for Zürich Manegg via transport.opendata.ch.
+ *
+ * Queries:
+ *  - Train S4 → Zürich HB from "Zürich Manegg"
+ *  - Bus 70   → Zürich Wollishofen, Bahnhof from "Zürich, Manegg"
+ *
+ * Filters to up to 2 next departures per line starting at >= +8 minutes from now,
+ * preserving live delays and cancellations (showCancelled=1).
+ */
+
+const BASE_URL = "https://transport.opendata.ch/v1/stationboard";
+const MIN_BUFFER_MINUTES = 8;
+
+const TRANSIT_HEADERS = {
+  "user-agent": "trmnl-weather-dash/1.0 (+https://github.com)",
+  accept: "application/json",
+};
+
+function stationboardUrl(station, transportations) {
+  const params = new URLSearchParams({
+    station,
+    limit: "24",
+    showCancelled: "1",
+  });
+  transportations.forEach((t) => params.append("transportations[]", t));
+  return `${BASE_URL}?${params.toString()}`;
+}
+
+/**
+ * Filters and normalizes stationboard entries for a specific line & direction.
+ */
+function parseLineDepartures(boardJson, { lineLabel, matchLine, matchTo }, now = new Date()) {
+  const entries = boardJson?.stationboard || [];
+  const cutoffMs = now.getTime() + MIN_BUFFER_MINUTES * 60_000;
+  const departures = [];
+  let disruption = false;
+
+  for (const entry of entries) {
+    const name = String(entry.name || "").trim();
+    const number = String(entry.number || "").trim();
+    const to = String(entry.to || "").trim();
+
+    if (!matchLine(name, number, entry.category)) continue;
+    if (!matchTo(to)) continue;
+
+    const depIso = entry.stop?.departure;
+    if (!depIso) continue;
+
+    const scheduledMs = Date.parse(depIso);
+    const delayMin = Number.isFinite(entry.stop?.delay) ? entry.stop.delay : 0;
+    const effectiveMs = scheduledMs + delayMin * 60_000;
+    const cancelled = Boolean(entry.stop?.cancelled);
+
+    // Apply >= +8 min walking buffer (use scheduled time for cancelled runs)
+    const compareMs = cancelled ? scheduledMs : effectiveMs;
+    if (compareMs < cutoffMs) continue;
+
+    if (cancelled || delayMin >= 5) disruption = true;
+
+    departures.push({
+      time: zurichParts(scheduledMs).time,
+      delayMin,
+      cancelled,
+    });
+
+    if (departures.length >= 6) break;
+  }
+
+  return { line: lineLabel, disruption, departures };
+}
+
+/**
+ * Fetches live departures for S4 (to Zürich HB) and Bus 70 (to Wollishofen) from Manegg.
+ */
+async function fetchManeggTransit(now = new Date()) {
+  const [trainRes, busRes] = await Promise.allSettled([
+    fetch(stationboardUrl("Zürich Manegg", ["train"]), { headers: TRANSIT_HEADERS }),
+    fetch(stationboardUrl("Zürich, Manegg", ["bus"]), { headers: TRANSIT_HEADERS }),
+  ]);
+
+  const trainJson =
+    trainRes.status === "fulfilled" && trainRes.value.ok ? await trainRes.value.json() : null;
+  const busJson =
+    busRes.status === "fulfilled" && busRes.value.ok ? await busRes.value.json() : null;
+
+  const s4 = parseLineDepartures(
+    trainJson,
+    {
+      lineLabel: "S4",
+      matchLine: (name, number, cat) =>
+        /^S\s*4$/i.test(name) || (String(cat).toUpperCase() === "S" && number === "4"),
+      matchTo: (to) => /Zürich\s+HB/i.test(to),
+    },
+    now
+  );
+
+  const bus70 = parseLineDepartures(
+    busJson,
+    {
+      lineLabel: "70",
+      matchLine: (name, number) => /\b70\b/.test(name) || number === "70",
+      matchTo: (to) => /Wollishofen|Morgental/i.test(to),
+    },
+    now
+  );
+
+  return { s4, bus70 };
+}
+
+    /**
+ * Mock weather & transit scenarios for design verification.
+ * Data shape matches the normalized contract for MeteoSwiss + SBB/ZVV.
+ */
+
+const dep = (time, delayMin = 0, cancelled = false) => ({ time, delayMin, cancelled });
+
+const MOCK_TRANSIT_STATES = {
+  normal: {
+    s4: { line: "S4", disruption: false, departures: [dep("17:42"), dep("18:02"), dep("18:22")] },
+    bus70: { line: "70", disruption: false, departures: [dep("17:48"), dep("18:03"), dep("18:18")] },
+  },
+  delayed: {
+    s4: { line: "S4", disruption: false, departures: [dep("17:42", 3), dep("18:02"), dep("18:22", 1)] },
+    bus70: { line: "70", disruption: false, departures: [dep("17:48", 2), dep("18:03"), dep("18:18")] },
+  },
+  disrupted: {
+    s4: { line: "S4", disruption: true, departures: [dep("17:42", 0, true), dep("18:02", 7), dep("18:22", 2)] },
+    bus70: { line: "70", disruption: false, departures: [dep("17:48", 4), dep("18:03"), dep("18:18")] },
+  },
+};
+
+const MOCK_SCENARIOS = {
+  "sunny-steady": {
+    label: "Sunny All Day (Steady)",
+    dateIso: "2026-06-14T08:30:00+02:00",
+    current: { condition: "sunny", tempC: 15, windKmh: 9, gustKmh: 16 },
+    remainingDay: { highC: 24, lowC: 14 },
+    transitions: [],
+    transit: MOCK_TRANSIT_STATES.normal,
+  },
+  "drizzle-clearing": {
+    label: "Drizzle Now → Clearing",
+    dateIso: "2026-10-18T08:15:00+02:00",
+    current: { condition: "drizzle", tempC: 9, windKmh: 14, gustKmh: 22 },
+    remainingDay: { highC: 14, lowC: 8 },
+    transitions: [
+      { time: "11:00", condition: "cloudy" },
+      { time: "15:00", condition: "sunny" },
+    ],
+    transit: MOCK_TRANSIT_STATES.delayed,
+  },
+  "heavy-rain-windy": {
+    label: "Heavy Rain + Windy + Cooling",
+    dateIso: "2026-12-13T17:30:00+01:00",
+    current: { condition: "heavy-rain", tempC: 8, windKmh: 31, gustKmh: 48 },
+    remainingDay: { highC: 8, lowC: 3 },
+    transitions: [
+      { time: "19:00", condition: "drizzle" },
+      { time: "21:00", condition: "cloudy" },
+    ],
+    transit: MOCK_TRANSIT_STATES.disrupted,
+  },
+  "busy-day": {
+    label: "Busy Day (Storm Later)",
+    dateIso: "2026-04-22T07:45:00+02:00",
+    current: { condition: "partly-cloudy", tempC: 10, windKmh: 18, gustKmh: 29 },
+    remainingDay: { highC: 17, lowC: 9 },
+    transitions: [
+      { time: "10:00", condition: "drizzle" },
+      { time: "13:00", condition: "thunderstorm" },
+      { time: "16:00", condition: "partly-cloudy" },
+      { time: "19:00", condition: "sunny" },
+    ],
+    transit: MOCK_TRANSIT_STATES.delayed,
+  },
+  thunderstorm: {
+    label: "Thunderstorm + Gusts",
+    dateIso: "2026-07-24T16:15:00+02:00",
+    current: { condition: "thunderstorm", tempC: 23, windKmh: 34, gustKmh: 54 },
+    remainingDay: { highC: 23, lowC: 16 },
+    transitions: [
+      { time: "18:00", condition: "drizzle" },
+      { time: "20:00", condition: "partly-cloudy" },
+    ],
+    transit: MOCK_TRANSIT_STATES.delayed,
+  },
+  "cold-front": {
+    label: "Cold Front (Windy + Snow)",
+    dateIso: "2026-01-19T09:00:00+01:00",
+    current: { condition: "cloudy", tempC: 5, windKmh: 28, gustKmh: 42 },
+    remainingDay: { highC: 5, lowC: -1 },
+    transitions: [
+      { time: "11:00", condition: "sleet" },
+      { time: "14:00", condition: "snow" },
+      { time: "20:00", condition: "cloudy" },
+    ],
+    transit: MOCK_TRANSIT_STATES.normal,
+  },
+};
+
+    /**
+ * Pure HTML + CSS + inline SVG renderer for the TRMNL Local Weather Dashboard.
+ * Scales proportionally via CSS container queries from TRMNL OG (800x480) to TRMNL X (1872x1404).
+ */
+
+const LT_WEEKDAYS = [
+  "Sekmadienis", "Pirmadienis", "Antradienis", "Trečiadienis",
+  "Ketvirtadienis", "Penktadienis", "Šeštadienis",
+];
+
+const LT_MONTHS = [
+  "sausio", "vasario", "kovo", "balandžio", "gegužės", "birželio",
+  "liepos", "rugpjūčio", "rugsėjo", "spalio", "lapkričio", "gruodžio",
+];
+
+const WIND_MIN_KMH = 25;
+const GUST_MIN_KMH = 40;
+
+function formatUpdatedTime(dateIso) {
+  const m = /T(\d{2}:\d{2})/.exec(dateIso);
+  if (m) return m[1];
+  const d = new Date(dateIso);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function formatLithuanianDate(dateIso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateIso);
+  const [y, mo, day] = m
+    ? [+m[1], +m[2] - 1, +m[3]]
+    : ((d) => [d.getFullYear(), d.getMonth(), d.getDate()])(new Date(dateIso));
+  const wd = LT_WEEKDAYS[new Date(Date.UTC(y, mo, day)).getUTCDay()];
+  return `${wd}, ${LT_MONTHS[mo]} ${day}`;
+}
+
+function computeRemainingExtreme(currentTempC, remainingDay) {
+  if (!remainingDay) return null;
+  const cur = Math.round(currentTempC);
+  const high = Math.round(remainingDay.highC);
+  const low = Math.round(remainingDay.lowC);
+  if (high > cur) return { direction: "up", tempC: high };
+  if (low < cur) return { direction: "down", tempC: low };
+  return null;
+}
+
+function computeWindAlert(current) {
+  const wind = Math.round(current.windKmh ?? 0);
+  const gust = Math.round(current.gustKmh ?? 0);
+  return wind >= WIND_MIN_KMH || gust >= GUST_MIN_KMH
+    ? { isWindy: true, speedKmh: Math.max(wind, gust) }
+    : { isWindy: false, speedKmh: 0 };
+}
+
+function buildSortedDepartures(transit) {
+  const toMin = (t) => {
+    const [h, m] = String(t).split(":").map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
+
+  const rows = [
+    [transit.s4, "solid"],
+    [transit.bus70, "outline"],
+  ].flatMap(([lineData, badgeStyle]) =>
+    (lineData?.departures || []).slice(0, 6).map((dep) => ({
+      line: lineData.line,
+      badgeStyle,
+      time: dep.time,
+      delayMin: dep.delayMin || 0,
+      cancelled: Boolean(dep.cancelled),
+      min: toMin(dep.time),
+    }))
+  );
+
+  // Handle midnight wrap-around (e.g. 23:55 before 00:05)
+  const wrap = rows.some((r) => r.min >= 1200) && rows.some((r) => r.min < 240);
+  const key = (r) => (wrap && r.min < 240 ? r.min + 1440 : r.min);
+  return rows.sort((a, b) => key(a) - key(b)).slice(0, 6);
+}
+
+function renderTransit(transit) {
+  const rows = buildSortedDepartures(transit);
+  const alert = transit.s4?.disruption || transit.bus70?.disruption
+    ? uiIcon("alert", "ic ic-alert")
+    : "";
+
+  const items = rows.map((r) => {
+    const time = r.cancelled ? `<s>${r.time}</s>` : r.time;
+    const tag = r.cancelled
+      ? `<span class="dep-x" aria-label="Cancelled">×</span>`
+      : r.delayMin > 0
+        ? `<span class="dep-delay">+${r.delayMin}'</span>`
+        : "";
+    return `<li class="dep"><span class="badge badge-${r.badgeStyle}">${r.line}</span><span class="dep-time">${time}</span>${tag}</li>`;
+  }).join("");
+
+  return `<aside class="transit" aria-label="Manegg departures">
+    <div class="transit-hdr"><span>Manegg</span>${alert}</div>
+    <ul class="deps">${items}</ul>
+  </aside>`;
+}
+
+const DASHBOARD_CSS = `
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  .mw-screen {
+    --ink: #000;
+    --paper: #fff;
+    --u: min(1cqw, 1.6666cqh);
+    --bw: max(2px, calc(var(--u) * .26));
+    container-type: size;
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: none;
+    overflow: hidden;
+  }
+
+  .dash {
+    width: 100%;
+    height: 100%;
+    padding: calc(var(--u) * 3.2) calc(var(--u) * 4.8);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ic { display: block; flex-shrink: 0; }
+
+  /* Header */
+  .hdr {
+    padding-bottom: calc(var(--u) * 1.8);
+    border-bottom: var(--bw) solid var(--ink);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: calc(var(--u) * 2);
+  }
+  .hdr h1 { font-size: calc(var(--u) * 4.3); font-weight: 700; letter-spacing: -.025em; line-height: 1.05; }
+  .updated { font-size: calc(var(--u) * 2); font-weight: 500; letter-spacing: .01em; line-height: 1; white-space: nowrap; }
+
+  /* Main body */
+  .body {
+    --s: 1.15;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    padding-top: calc(var(--u) * 2.4);
+  }
+  .body.has-transit { --s: 1; grid-template-columns: 2fr 1fr; gap: calc(var(--u) * 3.2); }
+
+  /* Weather pane */
+  .weather {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--u) * 4.6);
+    min-width: 0;
+  }
+  .hero { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 3.2 * var(--s)); }
+  .ic-hero { width: calc(var(--u) * 17 * var(--s)); height: calc(var(--u) * 17 * var(--s)); }
+  .temp-row { display: flex; align-items: baseline; gap: calc(var(--u) * 1.8 * var(--s)); white-space: nowrap; }
+  .temp { font-size: calc(var(--u) * 15.1 * var(--s)); font-weight: 800; letter-spacing: -.045em; line-height: .88; }
+  .ext {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--u) * .4);
+    font-size: calc(var(--u) * 8.4 * var(--s));
+    font-weight: 700;
+    letter-spacing: -.03em;
+    line-height: .9;
+  }
+  .ic-ext { width: calc(var(--u) * 5.2 * var(--s)); height: calc(var(--u) * 5.2 * var(--s)); }
+
+  /* Bottom weather section */
+  .bottom { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 5.8 * var(--s)); }
+  .changes { list-style: none; display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
+  .changes li { display: flex; align-items: center; gap: calc(var(--u) * 2.25); font-size: calc(var(--u) * 4.25); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+  .changes time { min-width: calc(var(--u) * 11.8); }
+  .ic-chg { width: calc(var(--u) * 6); height: calc(var(--u) * 6); }
+
+  .wind {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--u) * 1.4);
+    padding: calc(var(--u) * 1.05) calc(var(--u) * 2);
+    border: max(2px, calc(var(--u) * .32)) solid var(--ink);
+    border-radius: calc(var(--u) * 1.5);
+    font-size: calc(var(--u) * 3.6);
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .ic-wind { width: calc(var(--u) * 4.4); height: calc(var(--u) * 4.4); }
+
+  /* Optional right 1/3 transit column */
+  .transit {
+    border-left: var(--bw) solid var(--ink);
+    padding: calc(var(--u) * .6) 0 calc(var(--u) * .6) calc(var(--u) * 3.4);
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--u) * 2.4);
+    min-width: 0;
+  }
+  .transit-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--u) * 1.4);
+    padding-bottom: calc(var(--u) * 1.3);
+    border-bottom: max(1.5px, calc(var(--u) * .2)) solid var(--ink);
+    font-size: calc(var(--u) * 3.3);
+    font-weight: 700;
+    letter-spacing: -.02em;
+    line-height: 1.05;
+  }
+  .ic-alert { width: calc(var(--u) * 3.5); height: calc(var(--u) * 3.5); }
+
+  .deps {
+    list-style: none;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: calc(var(--u) * 1.4);
+  }
+  .dep { display: flex; align-items: center; gap: calc(var(--u) * 1.6); white-space: nowrap; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: calc(var(--u) * 5.6);
+    padding: calc(var(--u) * .5) calc(var(--u) * 1);
+    border: var(--bw) solid var(--ink);
+    border-radius: calc(var(--u) * .8);
+    font-size: calc(var(--u) * 2.6);
+    font-weight: 800;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  .badge-solid { background: var(--ink); color: var(--paper); }
+  .badge-outline { background: var(--paper); color: var(--ink); }
+  .dep-time { font-size: calc(var(--u) * 3.75); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+  .dep-time s { text-decoration-thickness: max(2px, calc(var(--u) * .3)); }
+  .dep-delay, .dep-x {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: max(2px, calc(var(--u) * .24)) solid var(--ink);
+    border-radius: calc(var(--u) * .55);
+    font-size: calc(var(--u) * 2.5);
+    font-weight: 800;
+    line-height: 1;
+  }
+  .dep-delay { padding: calc(var(--u) * .28) calc(var(--u) * .7); }
+  .dep-x { width: calc(var(--u) * 3.1); height: calc(var(--u) * 3.1); }
+`;
+
+function renderDashboardFragment(data, options = {}) {
+  const showTransit = Boolean(options.showTransit && data.transit);
+  const extreme = computeRemainingExtreme(data.current.tempC, data.remainingDay);
+  const wind = computeWindAlert(data.current);
+  const transitions = (data.transitions || []).slice(0, 2);
+
+  const extHtml = extreme
+    ? `<span class="ext">${uiIcon(extreme.direction === "up" ? "arrow-up" : "arrow-down", "ic ic-ext")}${extreme.tempC}°</span>`
+    : "";
+
+  const changesHtml = transitions.length
+    ? `<ul class="changes" aria-label="Expected weather changes">${transitions
+        .map((t) => `<li><time>${t.time}</time>${weatherIcon(t.condition, "ic ic-chg")}</li>`)
+        .join("")}</ul>`
+    : "";
+
+  const windHtml = wind.isWindy
+    ? `<div class="wind">${uiIcon("windy", "ic ic-wind")}${wind.speedKmh} km/h</div>`
+    : "";
+
+  const bottomHtml = changesHtml || windHtml ? `<div class="bottom">${changesHtml}${windHtml}</div>` : "";
+
+  return `<div class="mw-screen">
+  <main class="dash">
+    <header class="hdr">
+      <h1>${formatLithuanianDate(data.dateIso)}</h1>
+      <time class="updated">${formatUpdatedTime(data.updatedIso || data.dateIso)}</time>
+    </header>
+    <div class="body${showTransit ? " has-transit" : ""}">
+      <section class="weather" aria-label="Weather">
+        <div class="hero">
+          ${weatherIcon(data.current.condition, "ic ic-hero")}
+          <div class="temp-row">
+            <span class="temp">${Math.round(data.current.tempC)}°</span>${extHtml}
+          </div>
+        </div>
+        ${bottomHtml}
+      </section>
+      ${showTransit ? renderTransit(data.transit) : ""}
+    </div>
+  </main>
+</div>`;
+}
+
+function renderDashboardDocument(data, options = {}) {
+  return `<!DOCTYPE html>
+<html lang="lt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRMNL Weather — Manegg</title>
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; background: #fff; }
+    ${DASHBOARD_CSS}
+  </style>
+</head>
+<body>
+${renderDashboardFragment(data, options)}
+</body>
+</html>`;
+}
+
+    // ---- Controller ----
+    const params = new URLSearchParams(window.location.search);
+    const isHttp = window.location.protocol.startsWith("http");
+    const transitOff = params.get("transit") === "0" || params.get("transit") === "false";
+    const transitParam = params.get("transitState");
+    const requestedScenario = params.get("scenario");
+    const state = {
+      scenario:
+        requestedScenario === "live" || (!requestedScenario && isHttp)
+          ? "live"
+          : (MOCK_SCENARIOS[requestedScenario] ? requestedScenario : "heavy-rain-windy"),
+      transit: transitOff
+        ? "off"
+        : (MOCK_TRANSIT_STATES[transitParam] ? transitParam : "disrupted"),
+      device: params.get("device") === "x" ? "x" : "og",
+      einkSim: false,
+    };
+
+    const scenarioContainer = document.getElementById("scenario-buttons");
+    const iframe = document.getElementById("dashboard-iframe");
+    const frame = document.getElementById("device-frame");
+    const metaUrl = document.getElementById("meta-url");
+    const metaSize = document.getElementById("meta-size");
+    const btnDevOg = document.getElementById("btn-dev-og");
+    const btnDevX = document.getElementById("btn-dev-x");
+    const btnEink = document.getElementById("btn-eink");
+    const btnRaw = document.getElementById("btn-raw");
+
+    let lastRenderedHtml = "";
+
+    document.querySelector('[data-scenario="live"]').addEventListener("click", () => {
+      state.scenario = "live";
+      render();
+    });
+
+    Object.entries(MOCK_SCENARIOS).forEach(([key, sc]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn";
+      b.dataset.scenario = key;
+      b.textContent = sc.label;
+      b.addEventListener("click", () => {
+        state.scenario = key;
+        render();
+      });
+      scenarioContainer.appendChild(b);
+    });
+
+    document.querySelectorAll("[data-transit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.transit = btn.dataset.transit;
+        render();
+      });
+    });
+    btnDevOg.addEventListener("click", () => { state.device = "og"; render(); });
+    btnDevX.addEventListener("click", () => { state.device = "x"; render(); });
+    btnEink.addEventListener("click", () => { state.einkSim = !state.einkSim; render(); });
+    btnRaw.addEventListener("click", () => {
+      const blob = new Blob([lastRenderedHtml], { type: "text/html;charset=utf-8" });
+      window.open(URL.createObjectURL(blob), "_blank", "noopener");
+    });
+
+    async function loadLiveData(showTransit) {
+      const res = await fetch(`/api/live?plz=8041&transit=${showTransit ? "1" : "0"}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const raw = await res.json();
+      const smn = raw.smnCsv ? parseSmnCsv(raw.smnCsv) : null;
+      const weather = normalizeMeteoSwiss(raw.plz, smn, new Date());
+      let transit = null;
+      if (showTransit) {
+        const now = new Date();
+        transit = {
+          s4: parseLineDepartures(raw.trainBoard, {
+            lineLabel: "S4",
+            matchLine: (name, number, cat) => /^S\s*4$/i.test(name) || (String(cat).toUpperCase() === "S" && number === "4"),
+            matchTo: (to) => /Zürich\s+HB/i.test(to),
+          }, now),
+          bus70: parseLineDepartures(raw.busBoard, {
+            lineLabel: "70",
+            matchLine: (name, number) => /\b70\b/.test(name) || number === "70",
+            matchTo: (to) => /Wollishofen|Morgental/i.test(to),
+          }, now),
+        };
+      }
+      return { ...weather, transit };
+    }
+
+    async function render() {
+      const showTransit = state.transit !== "off";
+
+      document.querySelectorAll("[data-scenario]").forEach((el) => {
+        el.classList.toggle("active", el.dataset.scenario === state.scenario);
+      });
+      document.querySelectorAll("[data-transit]").forEach((el) => {
+        el.classList.toggle("active", el.dataset.transit === state.transit);
+      });
+      btnDevOg.classList.toggle("active", state.device === "og");
+      btnDevX.classList.toggle("active", state.device === "x");
+      btnEink.classList.toggle("active", state.einkSim);
+      frame.classList.toggle("device-frame--x", state.device === "x");
+      frame.classList.toggle("device-frame--eink", state.einkSim);
+
+      metaSize.textContent =
+        state.device === "x"
+          ? "TRMNL X · 4:3 (1872 × 1404 scaled 50%)"
+          : "TRMNL OG · 800 × 480 px";
+
+      if (state.scenario === "live") {
+        metaUrl.textContent = `?transit=${showTransit ? "1" : "0"} (live)`;
+        try {
+          const liveData = await loadLiveData(showTransit);
+          lastRenderedHtml = renderDashboardDocument(liveData, { showTransit });
+          iframe.srcdoc = lastRenderedHtml;
+        } catch (err) {
+          iframe.srcdoc = `<body style="font-family:sans-serif;padding:32px"><h3>Live mode requires local dev server</h3><p>Run <code>python3 scripts/dev_server.py</code> and open <code>http://127.0.0.1:8787/</code> (or deploy to Cloudflare Workers).</p><pre>${err.message}</pre></body>`;
+        }
+        return;
+      }
+
+      const data = {
+        ...MOCK_SCENARIOS[state.scenario],
+        transit: showTransit ? MOCK_TRANSIT_STATES[state.transit] : null,
+      };
+      lastRenderedHtml = renderDashboardDocument(data, { showTransit });
+      iframe.srcdoc = lastRenderedHtml;
+
+      const q = `?mock=${state.scenario}&transit=${showTransit ? "1" : "0"}` +
+        (showTransit ? `&transitState=${state.transit}` : "");
+      metaUrl.textContent = q;
+    }
+
+    render();
+  </script>
+</body>
+</html>
