@@ -29,6 +29,9 @@ function stationboardUrl(station, transportations) {
   return `${BASE_URL}?${params.toString()}`;
 }
 
+const TRAIN_BOARD_URL = stationboardUrl("Zürich Manegg", ["train"]);
+const BUS_BOARD_URL = stationboardUrl("Zürich, Manegg", ["bus"]);
+
 /**
  * Filters and normalizes stationboard entries for a specific line & direction.
  */
@@ -60,8 +63,13 @@ export function parseLineDepartures(boardJson, { lineLabel, matchLine, matchTo }
 
     if (cancelled || delayMin >= 5) disruption = true;
 
+    // depIso is already in local Europe/Zurich time ("YYYY-MM-DDTHH:MM:SS+0100")
+    const time = depIso.length >= 16 && depIso[10] === "T"
+      ? depIso.slice(11, 16)
+      : zurichParts(scheduledMs).time;
+
     departures.push({
-      time: zurichParts(scheduledMs).time,
+      time,
       ts: scheduledMs,
       delayMin,
       cancelled,
@@ -77,15 +85,16 @@ export function parseLineDepartures(boardJson, { lineLabel, matchLine, matchTo }
  * Fetches live departures for S4 (to Zürich HB) and Bus 70 (to Wollishofen) from Manegg.
  */
 export async function fetchManeggTransit(now = new Date()) {
+  const cfCache = { cacheTtl: 30, cacheEverything: true };
   const [trainRes, busRes] = await Promise.allSettled([
-    fetch(stationboardUrl("Zürich Manegg", ["train"]), { headers: TRANSIT_HEADERS }),
-    fetch(stationboardUrl("Zürich, Manegg", ["bus"]), { headers: TRANSIT_HEADERS }),
+    fetch(TRAIN_BOARD_URL, { headers: TRANSIT_HEADERS, cf: cfCache }),
+    fetch(BUS_BOARD_URL, { headers: TRANSIT_HEADERS, cf: cfCache }),
   ]);
 
-  const trainJson =
-    trainRes.status === "fulfilled" && trainRes.value.ok ? await trainRes.value.json() : null;
-  const busJson =
-    busRes.status === "fulfilled" && busRes.value.ok ? await busRes.value.json() : null;
+  const [trainJson, busJson] = await Promise.all([
+    trainRes.status === "fulfilled" && trainRes.value.ok ? trainRes.value.json() : null,
+    busRes.status === "fulfilled" && busRes.value.ok ? busRes.value.json() : null,
+  ]);
 
   const s4 = parseLineDepartures(
     trainJson,

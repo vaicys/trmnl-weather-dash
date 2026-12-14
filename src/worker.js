@@ -11,14 +11,14 @@
 import { fetchMeteoSwiss } from "./meteoswiss.js";
 import { fetchManeggTransit } from "./transit.js";
 import { MOCK_SCENARIOS, MOCK_TRANSIT_STATES } from "./mock-data.js";
-import { DASHBOARD_CSS, renderDashboardDocument, renderDashboardFragment } from "./render.js";
+import { DASHBOARD_CSS, renderDashboardFragment } from "./render.js";
 
 function respond(data, { showTransit, format, cacheSeconds }) {
   const cacheControl = cacheSeconds > 0 ? `public, max-age=${cacheSeconds}` : "no-store";
-  const fragment = `<style>${DASHBOARD_CSS}</style>${renderDashboardFragment(data, { showTransit })}`;
+  const inner = renderDashboardFragment(data, { showTransit });
 
   if (format === "json") {
-    return new Response(JSON.stringify({ ...data, showTransit, html: fragment }), {
+    return new Response(JSON.stringify({ ...data, showTransit, html: `<style>${DASHBOARD_CSS}</style>${inner}` }), {
       headers: {
         "content-type": "application/json; charset=UTF-8",
         "cache-control": cacheControl,
@@ -28,8 +28,22 @@ function respond(data, { showTransit, format, cacheSeconds }) {
 
   const body =
     format === "fragment"
-      ? fragment
-      : renderDashboardDocument(data, { showTransit });
+      ? `<style>${DASHBOARD_CSS}</style>${inner}`
+      : `<!DOCTYPE html>
+<html lang="lt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRMNL Weather — Manegg</title>
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; background: #fff; }
+    ${DASHBOARD_CSS}
+  </style>
+</head>
+<body>
+${inner}
+</body>
+</html>`;
 
   return new Response(body, {
     headers: {
@@ -57,11 +71,12 @@ export default {
       return respond(data, { showTransit, format, cacheSeconds: 0 });
     }
 
-    // Short edge cache (60s with live transit, 180s for weather-only)
+    // Short edge cache (60s with live transit, 180s for weather-only), keyed by canonical URL
     const cacheSeconds = showTransit ? 60 : 180;
     const cache = typeof caches !== "undefined" ? caches.default : null;
-    if (cache) {
-      const cached = await cache.match(request);
+    const cacheKey = cache ? new Request(url.toString(), { method: "GET" }) : null;
+    if (cache && cacheKey) {
+      const cached = await cache.match(cacheKey);
       if (cached) return cached;
     }
 
@@ -76,8 +91,8 @@ export default {
       const data = { ...weather, transit };
       const response = respond(data, { showTransit, format, cacheSeconds });
 
-      if (cache && ctx?.waitUntil) {
-        ctx.waitUntil(cache.put(request, response.clone()));
+      if (cache && cacheKey && ctx?.waitUntil) {
+        ctx.waitUntil(cache.put(cacheKey, response.clone()));
       }
       return response;
     } catch (err) {

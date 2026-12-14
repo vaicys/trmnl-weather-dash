@@ -8,38 +8,44 @@
  *     10-min localized precipitation, remaining-day hourly temps, and 3-hourly transitions.
  */
 
-const SMN_CSV_URL = "https://data.geo.admin.ch/ch.meteoschweiz.messwerte-aktuell/VQHA80.csv";
+const SMN_STATION_URL = (station) => {
+  const s = String(station).toLowerCase();
+  return `https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/${s}/ogd-smn_${s}_t_now.csv`;
+};
 const PLZ_DETAIL_URL = (plz) =>
   `https://app-prod-ws.meteoswiss-app.ch/v1/plzDetail?plz=${String(plz).padEnd(6, "0")}`;
 
 const TZ = "Europe/Zurich";
 const DEFAULT_PLZ = "8041";
-const DEFAULT_STATIONS = ["SMA", "REH"]; // Zürich/Fluntern, Zürich/Affoltern
+const DEFAULT_STATION = "sma"; // Zürich/Fluntern (official OGD-SMN per-station 10-min file)
 const METEO_HEADERS = {
   "user-agent": "trmnl-weather-dash/1.0 (+https://github.com)",
   accept: "application/json, text/plain, */*",
 };
+
+const ZURICH_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 
 /**
  * Formats a Date (or epoch ms) into local Europe/Zurich parts.
  */
 export function zurichParts(input) {
   const date = input instanceof Date ? input : new Date(input);
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
-  const get = (type) => parts.find((p) => p.type === type)?.value || "00";
-  const year = get("year");
-  const month = get("month");
-  const day = get("day");
-  const hour = get("hour");
-  const minute = get("minute");
+  let year = "0000", month = "00", day = "00", hour = "00", minute = "00";
+  for (const p of ZURICH_FMT.formatToParts(date)) {
+    if (p.type === "year") year = p.value;
+    else if (p.type === "month") month = p.value;
+    else if (p.type === "day") day = p.value;
+    else if (p.type === "hour") hour = p.value;
+    else if (p.type === "minute") minute = p.value;
+  }
   return {
     dateKey: `${year}-${month}-${day}`,
     time: `${hour}:${minute}`,
@@ -102,45 +108,33 @@ export function mapMeteoSwissIcon(code) {
 }
 
 /**
- * Parses MeteoSwiss VQHA80.csv (semicolon-delimited) for the first matching station.
+ * Parses a per-station MeteoSwiss OGD-SMN 10-min CSV (ogd-smn_<station>_t_now.csv)
+ * in O(1): reads only the header row and the last non-empty measurement row.
  */
-export function parseSmnCsv(csvText, stationCodes = DEFAULT_STATIONS) {
-  const lines = csvText.trim().split(/\r?\n/);
-  if (lines.length < 2) return null;
+export function parseSmnCsv(csvText) {
+  const trimmed = csvText.trimEnd();
+  const firstNl = trimmed.indexOf("\n");
+  if (firstNl <= 0) return null;
 
-  const headers = lines[0].split(";").map((h) => h.trim());
-  const idx = (name) => headers.indexOf(name);
-  const iStation = 0;
-  const iTemp = idx("tre200s0");
-  const iPrecip = idx("rre150z0");
-  const iWind = idx("fu3010z0");
-  const iGust = idx("fu3010z1");
+  const lastNl = trimmed.lastIndexOf("\n");
+  if (lastNl < firstNl) return null;
 
-  const byCode = new Map();
-  for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(";");
-    const code = cols[iStation]?.trim();
-    if (stationCodes.includes(code)) byCode.set(code, cols);
-  }
-
-  const num = (cols, i) => {
+  const headers = trimmed.slice(0, firstNl).trim().split(";");
+  const cols = trimmed.slice(lastNl + 1).trim().split(";");
+  const num = (name) => {
+    const i = headers.indexOf(name);
     if (i < 0 || !cols[i]) return null;
-    const v = parseFloat(cols[i].trim());
+    const v = parseFloat(cols[i]);
     return Number.isFinite(v) ? v : null;
   };
 
-  for (const code of stationCodes) {
-    const cols = byCode.get(code);
-    if (!cols) continue;
-    return {
-      station: code,
-      tempC: num(cols, iTemp),
-      precip10m: num(cols, iPrecip),
-      windKmh: num(cols, iWind),
-      gustKmh: num(cols, iGust),
-    };
-  }
-  return null;
+  return {
+    station: cols[0] || DEFAULT_STATION.toUpperCase(),
+    tempC: num("tre200s0"),
+    precip10m: num("rre150z0"),
+    windKmh: num("fu3010z0"),
+    gustKmh: num("fu3010z1"),
+  };
 }
 
 /**
@@ -169,6 +163,7 @@ function applyLiveRainOverride(condition, precip10m) {
 
 /**
  * Extracts remaining-day high/low temperature (°C) from PLZ hourly graph (with daily fallback).
+ * Uses graph.startLowResolution (tomorrow 00:00) as exact end-of-day cutoff to avoid per-hour Intl calls.
  */
 function extractRemainingDayTemps(plzData, nowMs, todayKey) {
   const graph = plzData?.graph;
@@ -176,21 +171,19 @@ function extractRemainingDayTemps(plzData, nowMs, todayKey) {
   const start = graph?.start;
 
   if (Array.isArray(temps) && typeof start === "number") {
-    const remaining = [];
-    for (let i = 0; i < temps.length; i++) {
-      const slotMs = start + i * 3600_000;
-      if (slotMs < nowMs) continue;
-      if (zurichParts(slotMs).dateKey !== todayKey) break;
-      if (typeof temps[i] === "number" && Number.isFinite(temps[i])) {
-        remaining.push(temps[i]);
+    const endMs = typeof graph.startLowResolution === "number" ? graph.startLowResolution : start + 24 * 3600_000;
+    const firstIdx = Math.max(0, Math.ceil((nowMs - start) / 3600_000));
+    const endIdx = Math.min(temps.length, Math.ceil((endMs - start) / 3600_000));
+    let highC = -Infinity;
+    let lowC = Infinity;
+    for (let i = firstIdx; i < endIdx; i++) {
+      const v = temps[i];
+      if (typeof v === "number" && Number.isFinite(v)) {
+        if (v > highC) highC = v;
+        if (v < lowC) lowC = v;
       }
     }
-    if (remaining.length > 0) {
-      return {
-        highC: Math.max(...remaining),
-        lowC: Math.min(...remaining),
-      };
-    }
+    if (highC !== -Infinity) return { highC, lowC };
   }
 
   const todayForecast = (plzData?.forecast || plzData?.regionForecast || []).find(
@@ -247,16 +240,16 @@ function extractTodayTransitions(plzData, currentCondition, nowMs, todayKey) {
   const start = graph?.start;
 
   if (weatherSlotsNeeded > 0 && Array.isArray(icons) && typeof start === "number") {
+    const endMs = typeof graph.startLowResolution === "number" ? graph.startLowResolution : start + 24 * 3600_000;
+    const firstIdx = Math.max(0, Math.floor((nowMs + 15 * 60_000 - start) / (3 * 3600_000)) + 1);
     let prev = currentCondition;
-    for (let i = 0; i < icons.length; i++) {
+    for (let i = firstIdx; i < icons.length; i++) {
       const slotMs = start + i * 3 * 3600_000;
-      if (slotMs <= nowMs + 15 * 60_000) continue; // Only future changes (> 15 min ahead)
-      const z = zurichParts(slotMs);
-      if (z.dateKey !== todayKey) break;
+      if (slotMs >= endMs) break;
 
       const cond = mapMeteoSwissIcon(icons[i]);
       if (cond !== prev) {
-        weatherEvents.push({ ts: slotMs, time: z.time, condition: cond });
+        weatherEvents.push({ ts: slotMs, time: zurichParts(slotMs).time, condition: cond });
         prev = cond;
         if (weatherEvents.length >= weatherSlotsNeeded) break;
       }
@@ -297,23 +290,20 @@ export function normalizeMeteoSwiss(plzData, smnData, now = new Date()) {
 }
 
 /**
- * Fetches live MeteoSwiss data (SMN 10-min CSV + PLZ detail JSON in parallel).
+ * Fetches live MeteoSwiss data (per-station OGD-SMN 10-min CSV + PLZ detail JSON in parallel).
  */
-export async function fetchMeteoSwiss({ plz = DEFAULT_PLZ, stations = DEFAULT_STATIONS } = {}) {
+export async function fetchMeteoSwiss({ plz = DEFAULT_PLZ, station = DEFAULT_STATION } = {}) {
+  const cfCache = { cacheTtl: 180, cacheEverything: true };
   const [plzRes, smnRes] = await Promise.allSettled([
-    fetch(PLZ_DETAIL_URL(plz), { headers: METEO_HEADERS }),
-    fetch(SMN_CSV_URL, { headers: METEO_HEADERS }),
+    fetch(PLZ_DETAIL_URL(plz), { headers: METEO_HEADERS, cf: cfCache }),
+    fetch(SMN_STATION_URL(station), { headers: METEO_HEADERS, cf: cfCache }),
   ]);
 
-  let plzData = null;
-  if (plzRes.status === "fulfilled" && plzRes.value.ok) {
-    plzData = await plzRes.value.json();
-  }
-
-  let smnData = null;
-  if (smnRes.status === "fulfilled" && smnRes.value.ok) {
-    smnData = parseSmnCsv(await smnRes.value.text(), stations);
-  }
+  const [plzData, smnText] = await Promise.all([
+    plzRes.status === "fulfilled" && plzRes.value.ok ? plzRes.value.json() : null,
+    smnRes.status === "fulfilled" && smnRes.value.ok ? smnRes.value.text() : null,
+  ]);
+  const smnData = smnText ? parseSmnCsv(smnText) : null;
 
   if (!plzData && !smnData) {
     throw new Error("Both MeteoSwiss PLZ and SMN sources failed to respond");

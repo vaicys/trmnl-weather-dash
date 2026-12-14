@@ -58,7 +58,7 @@ class DevHandler(SimpleHTTPRequestHandler):
                 result["plzError"] = str(e)
             try:
                 result["smnCsv"] = fetch_text(
-                    "https://data.geo.admin.ch/ch.meteoschweiz.messwerte-aktuell/VQHA80.csv"
+                    "https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/sma/ogd-smn_sma_t_now.csv"
                 )
             except Exception as e:
                 result["smnError"] = str(e)
