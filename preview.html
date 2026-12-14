@@ -192,6 +192,14 @@ const WEATHER_BODIES = {
     </g>
     <path d="M22 49H48.5C53.2 49 57 45.2 57 40.5C57 36.1 53.6 32.4 49.3 32.1C48.1 25.8 42.6 21 36 21C29.7 21 24.4 25.4 23 31.3C18.5 31.8 15 35.6 15 40.2C15 45.1 18.1 49 22 49Z" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/>`,
 
+  "clear-night": `<path d="M44.5 39.5A17 17 0 0 1 24.5 19.5A17 17 0 1 0 44.5 39.5Z" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/>
+    <g fill="currentColor">
+      <circle cx="44" cy="18" r="2"/><circle cx="51" cy="26" r="1.6"/><circle cx="38" cy="11" r="1.5"/>
+    </g>`,
+
+  "partly-cloudy-night": `<path d="M28.5 27.5A10.5 10.5 0 0 1 16.5 15.5A10.5 10.5 0 1 0 28.5 27.5Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M22 49H48.5C53.2 49 57 45.2 57 40.5C57 36.1 53.6 32.4 49.3 32.1C48.1 25.8 42.6 21 36 21C29.7 21 24.4 25.4 23 31.3C18.5 31.8 15 35.6 15 40.2C15 45.1 18.1 49 22 49Z" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/>`,
+
   cloudy: `<path d="M36 22C37.5 16.8 42.3 13 48 13C53.5 13 58 17.5 58 23C58 26.8 55.9 30 52.8 31.7" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
     <path d="M17 48H46C51.5 48 56 43.5 56 38C56 32.8 52 28.5 46.9 28.1C45.4 20.6 38.8 15 31 15C23.5 15 17.2 20.2 15.5 27.2C9.6 27.7 5 32.6 5 38.6C5 43.8 10.9 48 17 48Z" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/>`,
 
@@ -381,8 +389,12 @@ const METEOSWISS_ICON_MAP = {
 
 function mapMeteoSwissIcon(code) {
   if (typeof code !== "number" || !Number.isFinite(code)) return "cloudy";
-  const c = code > 100 ? code - 100 : code;
-  return METEOSWISS_ICON_MAP[c] || "cloudy";
+  const isNight = code > 100;
+  const c = isNight ? code - 100 : code;
+  const base = METEOSWISS_ICON_MAP[c] || "cloudy";
+  if (isNight && base === "sunny") return "clear-night";
+  if (isNight && base === "partly-cloudy") return "partly-cloudy-night";
+  return base;
 }
 
 /**
@@ -517,18 +529,21 @@ function extractTodayTransitions(plzData, currentCondition, nowMs, todayKey) {
   const icons = graph?.weatherIcon3hV2 || graph?.weatherIcon3h;
   const start = graph?.start;
 
+  const weatherKind = (c) => (c === "clear-night" ? "sunny" : c === "partly-cloudy-night" ? "partly-cloudy" : c);
+
   if (weatherSlotsNeeded > 0 && Array.isArray(icons) && typeof start === "number") {
     const endMs = typeof graph.startLowResolution === "number" ? graph.startLowResolution : start + 24 * 3600_000;
     const firstIdx = Math.max(0, Math.floor((nowMs + 15 * 60_000 - start) / (3 * 3600_000)) + 1);
-    let prev = currentCondition;
+    let prev = weatherKind(currentCondition);
     for (let i = firstIdx; i < icons.length; i++) {
       const slotMs = start + i * 3 * 3600_000;
       if (slotMs >= endMs) break;
 
       const cond = mapMeteoSwissIcon(icons[i]);
-      if (cond !== prev) {
+      const kind = weatherKind(cond);
+      if (kind !== prev) {
         weatherEvents.push({ ts: slotMs, time: zurichParts(slotMs).time, condition: cond });
-        prev = cond;
+        prev = kind;
         if (weatherEvents.length >= weatherSlotsNeeded) break;
       }
     }
@@ -759,7 +774,7 @@ const MOCK_SCENARIOS = {
     remainingDay: { highC: 8, lowC: 3 },
     transitions: [
       { time: "19:00", condition: "rain" },
-      { time: "21:00", condition: "cloudy" },
+      { time: "21:00", condition: "partly-cloudy-night" },
     ],
     transit: MOCK_TRANSIT_STATES.disrupted,
   },

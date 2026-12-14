@@ -33,6 +33,14 @@ const WEATHER_BODIES = {
     </g>
     <path d="M22 49H48.5C53.2 49 57 45.2 57 40.5C57 36.1 53.6 32.4 49.3 32.1C48.1 25.8 42.6 21 36 21C29.7 21 24.4 25.4 23 31.3C18.5 31.8 15 35.6 15 40.2C15 45.1 18.1 49 22 49Z" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/>`,
 
+  "clear-night": `<path d="M44.5 39.5A17 17 0 0 1 24.5 19.5A17 17 0 1 0 44.5 39.5Z" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/>
+    <g fill="currentColor">
+      <circle cx="44" cy="18" r="2"/><circle cx="51" cy="26" r="1.6"/><circle cx="38" cy="11" r="1.5"/>
+    </g>`,
+
+  "partly-cloudy-night": `<path d="M28.5 27.5A10.5 10.5 0 0 1 16.5 15.5A10.5 10.5 0 1 0 28.5 27.5Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M22 49H48.5C53.2 49 57 45.2 57 40.5C57 36.1 53.6 32.4 49.3 32.1C48.1 25.8 42.6 21 36 21C29.7 21 24.4 25.4 23 31.3C18.5 31.8 15 35.6 15 40.2C15 45.1 18.1 49 22 49Z" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/>`,
+
   cloudy: `<path d="M36 22C37.5 16.8 42.3 13 48 13C53.5 13 58 17.5 58 23C58 26.8 55.9 30 52.8 31.7" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
     <path d="M17 48H46C51.5 48 56 43.5 56 38C56 32.8 52 28.5 46.9 28.1C45.4 20.6 38.8 15 31 15C23.5 15 17.2 20.2 15.5 27.2C9.6 27.7 5 32.6 5 38.6C5 43.8 10.9 48 17 48Z" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/>`,
 

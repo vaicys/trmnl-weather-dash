@@ -103,8 +103,12 @@ const METEOSWISS_ICON_MAP = {
 
 export function mapMeteoSwissIcon(code) {
   if (typeof code !== "number" || !Number.isFinite(code)) return "cloudy";
-  const c = code > 100 ? code - 100 : code;
-  return METEOSWISS_ICON_MAP[c] || "cloudy";
+  const isNight = code > 100;
+  const c = isNight ? code - 100 : code;
+  const base = METEOSWISS_ICON_MAP[c] || "cloudy";
+  if (isNight && base === "sunny") return "clear-night";
+  if (isNight && base === "partly-cloudy") return "partly-cloudy-night";
+  return base;
 }
 
 /**
@@ -239,18 +243,21 @@ function extractTodayTransitions(plzData, currentCondition, nowMs, todayKey) {
   const icons = graph?.weatherIcon3hV2 || graph?.weatherIcon3h;
   const start = graph?.start;
 
+  const weatherKind = (c) => (c === "clear-night" ? "sunny" : c === "partly-cloudy-night" ? "partly-cloudy" : c);
+
   if (weatherSlotsNeeded > 0 && Array.isArray(icons) && typeof start === "number") {
     const endMs = typeof graph.startLowResolution === "number" ? graph.startLowResolution : start + 24 * 3600_000;
     const firstIdx = Math.max(0, Math.floor((nowMs + 15 * 60_000 - start) / (3 * 3600_000)) + 1);
-    let prev = currentCondition;
+    let prev = weatherKind(currentCondition);
     for (let i = firstIdx; i < icons.length; i++) {
       const slotMs = start + i * 3 * 3600_000;
       if (slotMs >= endMs) break;
 
       const cond = mapMeteoSwissIcon(icons[i]);
-      if (cond !== prev) {
+      const kind = weatherKind(cond);
+      if (kind !== prev) {
         weatherEvents.push({ ts: slotMs, time: zurichParts(slotMs).time, condition: cond });
-        prev = cond;
+        prev = kind;
         if (weatherEvents.length >= weatherSlotsNeeded) break;
       }
     }

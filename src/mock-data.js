@@ -47,7 +47,7 @@ export const MOCK_SCENARIOS = {
     remainingDay: { highC: 8, lowC: 3 },
     transitions: [
       { time: "19:00", condition: "rain" },
-      { time: "21:00", condition: "cloudy" },
+      { time: "21:00", condition: "partly-cloudy-night" },
     ],
     transit: MOCK_TRANSIT_STATES.disrupted,
   },
