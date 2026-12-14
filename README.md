@@ -15,9 +15,9 @@ Deployed as a Cloudflare Pages Function (`functions/index.js` → `src/worker.js
 ## Local Development
 
 ```bash
-# Run local server with live MeteoSwiss + SBB data at http://127.0.0.1:8787/
-python3 scripts/dev_server.py
+# Run local server (Node 18+): live at http://127.0.0.1:8787/, preview at /preview
+node scripts/dev-server.js
 
 # Rebuild standalone preview.html after editing src/
-python3 scripts/build.py
+node scripts/build.js
 ```

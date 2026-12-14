@@ -1,40 +1,38 @@
-#!/usr/bin/env python3
-"""
-Bundles src/icons.js, src/meteoswiss.js, src/transit.js, src/mock-data.js, and src/render.js
-into a single, self-contained preview.html that opens directly in any browser (including file://)
-with zero external dependencies or local server required.
-"""
+#!/usr/bin/env node
+/**
+ * Bundles src/icons.js, src/meteoswiss.js, src/transit.js, src/mock-data.js, and src/render.js
+ * into a single self-contained preview.html (opens directly in any browser, including file://).
+ */
 
-from pathlib import Path
-import re
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "src"
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const SRC = resolve(ROOT, "src");
 
+function stripEsmSyntax(code) {
+  return code
+    .replace(/^\s*import\s+.*?;\s*$/gm, "")
+    .replace(/\bexport\s+(async\s+function|const|function|let|var)\b/g, "$1")
+    .trim();
+}
 
-def strip_esm_syntax(code: str) -> str:
-    # Remove import statements and export keywords so modules can be inlined cleanly
-    code = re.sub(r'^\s*import\s+.*?;\s*$', '', code, flags=re.MULTILINE)
-    code = re.sub(r'\bexport\s+(async\s+function|const|function|let|var)\b', r'\1', code)
-    return code.strip()
+const iconsJs = stripEsmSyntax(readFileSync(resolve(SRC, "icons.js"), "utf8"));
+const meteoJs = stripEsmSyntax(readFileSync(resolve(SRC, "meteoswiss.js"), "utf8"));
+const transitJs = stripEsmSyntax(readFileSync(resolve(SRC, "transit.js"), "utf8"));
+const mockJs = stripEsmSyntax(readFileSync(resolve(SRC, "mock-data.js"), "utf8"));
+const renderJs = stripEsmSyntax(readFileSync(resolve(SRC, "render.js"), "utf8"));
 
-
-def build():
-    icons_js = strip_esm_syntax((SRC / "icons.js").read_text(encoding="utf-8"))
-    meteo_js = strip_esm_syntax((SRC / "meteoswiss.js").read_text(encoding="utf-8"))
-    transit_js = strip_esm_syntax((SRC / "transit.js").read_text(encoding="utf-8"))
-    mock_js = strip_esm_syntax((SRC / "mock-data.js").read_text(encoding="utf-8"))
-    render_js = strip_esm_syntax((SRC / "render.js").read_text(encoding="utf-8"))
-
-    html = f"""<!DOCTYPE html>
+const html = `<!DOCTYPE html>
 <html lang="lt">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TRMNL Weather — Manegg</title>
   <style>
-    * {{ box-sizing: border-box; }}
-    body {{
+    * { box-sizing: border-box; }
+    body {
       margin: 0;
       min-height: 100vh;
       background: #e9e9e7;
@@ -45,9 +43,9 @@ def build():
       align-items: center;
       padding: 20px 16px 36px;
       gap: 18px;
-    }}
+    }
 
-    .toolbar {{
+    .toolbar {
       width: 100%;
       max-width: 960px;
       background: #fff;
@@ -59,25 +57,25 @@ def build():
       align-items: center;
       gap: 12px 18px;
       font-size: 13px;
-    }}
+    }
 
-    .toolbar-group {{
+    .toolbar-group {
       display: flex;
       align-items: center;
       gap: 6px;
       flex-wrap: wrap;
-    }}
+    }
 
-    .toolbar-label {{
+    .toolbar-label {
       font-weight: 700;
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: #555;
       margin-right: 2px;
-    }}
+    }
 
-    .btn {{
+    .btn {
       appearance: none;
       border: 1px solid #bbb;
       background: #fff;
@@ -87,19 +85,17 @@ def build():
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-    }}
+    }
 
-    .btn:hover {{
-      background: #f3f3f1;
-    }}
+    .btn:hover { background: #f3f3f1; }
 
-    .btn.active {{
+    .btn.active {
       background: #111;
       color: #fff;
       border-color: #111;
-    }}
+    }
 
-    .bezel {{
+    .bezel {
       background: #1c1c1c;
       padding: 18px;
       border-radius: 14px;
@@ -108,9 +104,9 @@ def build():
       flex-direction: column;
       align-items: center;
       gap: 10px;
-    }}
+    }
 
-    .bezel-meta {{
+    .bezel-meta {
       width: 100%;
       display: flex;
       justify-content: space-between;
@@ -118,32 +114,31 @@ def build():
       font-size: 11px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       padding: 0 2px;
-    }}
+    }
 
-    .device-frame {{
+    .device-frame {
       width: 800px;
       height: 480px;
       background: #fff;
       overflow: hidden;
       border: 1px solid #000;
-    }}
+    }
 
-    .device-frame--x {{
-      /* Exact 4:3 aspect ratio of TRMNL X (1872x1404), scaled 0.5x for desktop viewing */
+    .device-frame--x {
       width: 936px;
       height: 702px;
-    }}
+    }
 
-    .device-frame--eink {{
+    .device-frame--eink {
       filter: grayscale(100%) contrast(1000%);
-    }}
+    }
 
-    .device-frame iframe {{
+    .device-frame iframe {
       width: 100%;
       height: 100%;
       border: 0;
       display: block;
-    }}
+    }
   </style>
 </head>
 <body>
@@ -185,15 +180,15 @@ def build():
 
   <script>
     // ---- Inlined modules from src/ ----
-    {icons_js}
+    ${iconsJs}
 
-    {meteo_js}
+    ${meteoJs}
 
-    {transit_js}
+    ${transitJs}
 
-    {mock_js}
+    ${mockJs}
 
-    {render_js}
+    ${renderJs}
 
     // ---- Controller ----
     const params = new URLSearchParams(window.location.search);
@@ -201,7 +196,7 @@ def build():
     const transitOff = params.get("transit") === "0" || params.get("transit") === "false";
     const transitParam = params.get("transitState");
     const requestedScenario = params.get("scenario");
-    const state = {{
+    const state = {
       scenario:
         requestedScenario === "live" || (!requestedScenario && isHttp)
           ? "live"
@@ -211,7 +206,7 @@ def build():
         : (MOCK_TRANSIT_STATES[transitParam] ? transitParam : "disrupted"),
       device: params.get("device") === "x" ? "x" : "og",
       einkSim: false,
-    }};
+    };
 
     const scenarioContainer = document.getElementById("scenario-buttons");
     const iframe = document.getElementById("dashboard-iframe");
@@ -225,72 +220,47 @@ def build():
 
     let lastRenderedHtml = "";
 
-    document.querySelector('[data-scenario="live"]').addEventListener("click", () => {{
+    document.querySelector('[data-scenario="live"]').addEventListener("click", () => {
       state.scenario = "live";
       render();
-    }});
+    });
 
-    Object.entries(MOCK_SCENARIOS).forEach(([key, sc]) => {{
+    Object.entries(MOCK_SCENARIOS).forEach(([key, sc]) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "btn";
       b.dataset.scenario = key;
       b.textContent = sc.label;
-      b.addEventListener("click", () => {{
+      b.addEventListener("click", () => {
         state.scenario = key;
         render();
-      }});
+      });
       scenarioContainer.appendChild(b);
-    }});
+    });
 
-    document.querySelectorAll("[data-transit]").forEach((btn) => {{
-      btn.addEventListener("click", () => {{
+    document.querySelectorAll("[data-transit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
         state.transit = btn.dataset.transit;
         render();
-      }});
-    }});
-    btnDevOg.addEventListener("click", () => {{ state.device = "og"; render(); }});
-    btnDevX.addEventListener("click", () => {{ state.device = "x"; render(); }});
-    btnEink.addEventListener("click", () => {{ state.einkSim = !state.einkSim; render(); }});
-    btnRaw.addEventListener("click", () => {{
-      const blob = new Blob([lastRenderedHtml], {{ type: "text/html;charset=utf-8" }});
+      });
+    });
+    btnDevOg.addEventListener("click", () => { state.device = "og"; render(); });
+    btnDevX.addEventListener("click", () => { state.device = "x"; render(); });
+    btnEink.addEventListener("click", () => { state.einkSim = !state.einkSim; render(); });
+    btnRaw.addEventListener("click", () => {
+      const blob = new Blob([lastRenderedHtml], { type: "text/html;charset=utf-8" });
       window.open(URL.createObjectURL(blob), "_blank", "noopener");
-    }});
+    });
 
-    async function loadLiveData(showTransit) {{
-      const res = await fetch(`/api/live?plz=8041&transit=${{showTransit ? "1" : "0"}}`);
-      if (!res.ok) throw new Error(`HTTP ${{res.status}}`);
-      const raw = await res.json();
-      const smn = raw.smnCsv ? parseSmnCsv(raw.smnCsv) : null;
-      const weather = normalizeMeteoSwiss(raw.plz, smn, new Date());
-      let transit = null;
-      if (showTransit) {{
-        const now = new Date();
-        transit = {{
-          s4: parseLineDepartures(raw.trainBoard, {{
-            lineLabel: "S4",
-            matchLine: (name, number, cat) => /^S\\s*4$/i.test(name) || (String(cat).toUpperCase() === "S" && number === "4"),
-            matchTo: (to) => /Zürich\\s+HB/i.test(to),
-          }}, now),
-          bus70: parseLineDepartures(raw.busBoard, {{
-            lineLabel: "70",
-            matchLine: (name, number) => /\\b70\\b/.test(name) || number === "70",
-            matchTo: (to) => /Wollishofen|Morgental/i.test(to),
-          }}, now),
-        }};
-      }}
-      return {{ ...weather, transit }};
-    }}
-
-    async function render() {{
+    async function render() {
       const showTransit = state.transit !== "off";
 
-      document.querySelectorAll("[data-scenario]").forEach((el) => {{
+      document.querySelectorAll("[data-scenario]").forEach((el) => {
         el.classList.toggle("active", el.dataset.scenario === state.scenario);
-      }});
-      document.querySelectorAll("[data-transit]").forEach((el) => {{
+      });
+      document.querySelectorAll("[data-transit]").forEach((el) => {
         el.classList.toggle("active", el.dataset.transit === state.transit);
-      }});
+      });
       btnDevOg.classList.toggle("active", state.device === "og");
       btnDevX.classList.toggle("active", state.device === "x");
       btnEink.classList.toggle("active", state.einkSim);
@@ -302,39 +272,37 @@ def build():
           ? "TRMNL X · 4:3 (1872 × 1404 scaled 50%)"
           : "TRMNL OG · 800 × 480 px";
 
-      if (state.scenario === "live") {{
-        metaUrl.textContent = `?transit=${{showTransit ? "1" : "0"}} (live)`;
-        try {{
-          const liveData = await loadLiveData(showTransit);
-          lastRenderedHtml = renderDashboardDocument(liveData, {{ showTransit }});
+      if (state.scenario === "live") {
+        metaUrl.textContent = \`?transit=\${showTransit ? "1" : "0"} (live)\`;
+        try {
+          const res = await fetch(\`/?transit=\${showTransit ? "1" : "0"}\`);
+          if (!res.ok) throw new Error(\`HTTP \${res.status}\`);
+          lastRenderedHtml = await res.text();
           iframe.srcdoc = lastRenderedHtml;
-        }} catch (err) {{
-          iframe.srcdoc = `<body style="font-family:sans-serif;padding:32px"><h3>Live mode requires local dev server</h3><p>Run <code>python3 scripts/dev_server.py</code> and open <code>http://127.0.0.1:8787/</code> (or deploy to Cloudflare Workers).</p><pre>${{err.message}}</pre></body>`;
-        }}
+        } catch (err) {
+          iframe.srcdoc = \`<body style="font-family:sans-serif;padding:32px"><h3>Live mode requires local dev server</h3><p>Run <code>node scripts/dev-server.js</code> and open <code>http://127.0.0.1:8787/preview</code>.</p><pre>\${err.message}</pre></body>\`;
+        }
         return;
-      }}
+      }
 
-      const data = {{
+      const data = {
         ...MOCK_SCENARIOS[state.scenario],
         transit: showTransit ? MOCK_TRANSIT_STATES[state.transit] : null,
-      }};
-      lastRenderedHtml = renderDashboardDocument(data, {{ showTransit }});
+      };
+      lastRenderedHtml = renderDashboardDocument(data, { showTransit });
       iframe.srcdoc = lastRenderedHtml;
 
-      const q = `?mock=${{state.scenario}}&transit=${{showTransit ? "1" : "0"}}` +
-        (showTransit ? `&transitState=${{state.transit}}` : "");
+      const q = \`?mock=\${state.scenario}&transit=\${showTransit ? "1" : "0"}\` +
+        (showTransit ? \`&transitState=\${state.transit}\` : "");
       metaUrl.textContent = q;
-    }}
+    }
 
     render();
   </script>
 </body>
 </html>
-"""
-    out_path = ROOT / "preview.html"
-    out_path.write_text(html, encoding="utf-8")
-    print(f"Wrote {out_path} ({len(html):,} bytes)")
+`;
 
-
-if __name__ == "__main__":
-    build()
+const outPath = resolve(ROOT, "preview.html");
+writeFileSync(outPath, html, "utf8");
+console.log(`Wrote ${outPath} (${html.length.toLocaleString()} bytes)`);
