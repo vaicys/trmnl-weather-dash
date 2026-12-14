@@ -66,6 +66,24 @@ const WEATHER_BODIES = {
       <line x1="20" y1="42" x2="16" y2="54"/><line x1="46" y1="42" x2="42" y2="54"/>
     </g>
     <g stroke="currentColor" stroke-width="2.5" stroke-linecap="round">${FLAKE(33, 50, 6)}</g>`,
+
+  sunrise: `<g stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M32 23V9M26 15L32 9L38 15"/>
+      <path d="M18 46A14 14 0 0 1 46 46"/>
+      <line x1="8" y1="46" x2="56" y2="46"/>
+      <line x1="12" y1="36" x2="16" y2="38"/><line x1="52" y1="36" x2="48" y2="38"/>
+      <line x1="19" y1="27" x2="22" y2="30"/><line x1="45" y1="27" x2="42" y2="30"/>
+      <line x1="16" y1="54" x2="48" y2="54"/>
+    </g>`,
+
+  sunset: `<g stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M32 9V23M26 17L32 23L38 17"/>
+      <path d="M18 46A14 14 0 0 1 46 46"/>
+      <line x1="8" y1="46" x2="56" y2="46"/>
+      <line x1="12" y1="36" x2="16" y2="38"/><line x1="52" y1="36" x2="48" y2="38"/>
+      <line x1="19" y1="27" x2="22" y2="30"/><line x1="45" y1="27" x2="42" y2="30"/>
+      <line x1="16" y1="54" x2="48" y2="54"/>
+    </g>`,
 };
 
 const UI_BODIES = {

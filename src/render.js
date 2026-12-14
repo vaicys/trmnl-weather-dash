@@ -186,8 +186,7 @@ export const DASHBOARD_CSS = `
   /* Bottom weather section */
   .bottom { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 5.8 * var(--s)); }
   .changes { list-style: none; display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
-  .changes li { display: flex; align-items: center; gap: calc(var(--u) * 2.25); font-size: calc(var(--u) * 4.25); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
-  .changes time { min-width: calc(var(--u) * 11.8); }
+  .changes li { display: flex; align-items: center; gap: calc(var(--u) * 1.4); font-size: calc(var(--u) * 4.25); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
   .ic-chg { width: calc(var(--u) * 6); height: calc(var(--u) * 6); }
 
   .wind {
@@ -279,7 +278,7 @@ export function renderDashboardFragment(data, options = {}) {
 
   const changesHtml = transitions.length
     ? `<ul class="changes" aria-label="Expected weather changes">${transitions
-        .map((t) => `<li><time>${t.time}</time>${weatherIcon(t.condition, "ic ic-chg")}</li>`)
+        .map((t) => `<li>${weatherIcon(t.condition, "ic ic-chg")}<time>${t.time}</time></li>`)
         .join("")}</ul>`
     : "";
 

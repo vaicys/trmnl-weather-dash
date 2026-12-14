@@ -225,6 +225,24 @@ const WEATHER_BODIES = {
       <line x1="20" y1="42" x2="16" y2="54"/><line x1="46" y1="42" x2="42" y2="54"/>
     </g>
     <g stroke="currentColor" stroke-width="2.5" stroke-linecap="round">${FLAKE(33, 50, 6)}</g>`,
+
+  sunrise: `<g stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M32 23V9M26 15L32 9L38 15"/>
+      <path d="M18 46A14 14 0 0 1 46 46"/>
+      <line x1="8" y1="46" x2="56" y2="46"/>
+      <line x1="12" y1="36" x2="16" y2="38"/><line x1="52" y1="36" x2="48" y2="38"/>
+      <line x1="19" y1="27" x2="22" y2="30"/><line x1="45" y1="27" x2="42" y2="30"/>
+      <line x1="16" y1="54" x2="48" y2="54"/>
+    </g>`,
+
+  sunset: `<g stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M32 9V23M26 17L32 23L38 17"/>
+      <path d="M18 46A14 14 0 0 1 46 46"/>
+      <line x1="8" y1="46" x2="56" y2="46"/>
+      <line x1="12" y1="36" x2="16" y2="38"/><line x1="52" y1="36" x2="48" y2="38"/>
+      <line x1="19" y1="27" x2="22" y2="30"/><line x1="45" y1="27" x2="42" y2="30"/>
+      <line x1="16" y1="54" x2="48" y2="54"/>
+    </g>`,
 };
 
 const UI_BODIES = {
@@ -465,33 +483,68 @@ function extractRemainingDayTemps(plzData, nowMs, todayKey) {
   return null;
 }
 
+const SUN_EVENT_LEAD_MS = 2 * 3600_000; // Show sunrise/sunset 2 hours prior
+
 /**
- * Extracts up to 2 next major weather-state transitions for the rest of today.
+ * Extracts precise upcoming sunrise/sunset events for the zipcode within the next 2 hours.
  */
-function extractTodayTransitions(plzData, currentCondition, nowMs, todayKey) {
+function extractUpcomingSunEvents(plzData, nowMs) {
   const graph = plzData?.graph;
-  const icons = graph?.weatherIcon3hV2 || graph?.weatherIcon3h;
-  const start = graph?.start;
-  if (!Array.isArray(icons) || typeof start !== "number") return [];
+  const events = [];
 
-  const transitions = [];
-  let prev = currentCondition;
-
-  for (let i = 0; i < icons.length; i++) {
-    const slotMs = start + i * 3 * 3600_000;
-    if (slotMs <= nowMs + 15 * 60_000) continue; // Only future changes (> 15 min ahead)
-    const z = zurichParts(slotMs);
-    if (z.dateKey !== todayKey) break;
-
-    const cond = mapMeteoSwissIcon(icons[i]);
-    if (cond !== prev) {
-      transitions.push({ time: z.time, condition: cond });
-      prev = cond;
-      if (transitions.length >= 2) break;
+  for (const [key, condition] of [
+    ["sunrise", "sunrise"],
+    ["sunset", "sunset"],
+  ]) {
+    const list = graph?.[key];
+    if (!Array.isArray(list)) continue;
+    for (const ms of list) {
+      if (typeof ms !== "number" || !Number.isFinite(ms)) continue;
+      if (ms > nowMs && ms <= nowMs + SUN_EVENT_LEAD_MS) {
+        const roundedMs = Math.round(ms / 60_000) * 60_000;
+        events.push({ ts: ms, time: zurichParts(roundedMs).time, condition });
+      }
     }
   }
 
-  return transitions;
+  return events.sort((a, b) => a.ts - b.ts);
+}
+
+/**
+ * Extracts up to 2 next major events for the rest of today.
+ * Sunrise/sunset within 2 hours always takes priority over weather transitions,
+ * and the final list (max 2) is sorted chronologically.
+ */
+function extractTodayTransitions(plzData, currentCondition, nowMs, todayKey) {
+  const sunEvents = extractUpcomingSunEvents(plzData, nowMs).slice(0, 2);
+  const weatherSlotsNeeded = Math.max(0, 2 - sunEvents.length);
+
+  const weatherEvents = [];
+  const graph = plzData?.graph;
+  const icons = graph?.weatherIcon3hV2 || graph?.weatherIcon3h;
+  const start = graph?.start;
+
+  if (weatherSlotsNeeded > 0 && Array.isArray(icons) && typeof start === "number") {
+    let prev = currentCondition;
+    for (let i = 0; i < icons.length; i++) {
+      const slotMs = start + i * 3 * 3600_000;
+      if (slotMs <= nowMs + 15 * 60_000) continue; // Only future changes (> 15 min ahead)
+      const z = zurichParts(slotMs);
+      if (z.dateKey !== todayKey) break;
+
+      const cond = mapMeteoSwissIcon(icons[i]);
+      if (cond !== prev) {
+        weatherEvents.push({ ts: slotMs, time: z.time, condition: cond });
+        prev = cond;
+        if (weatherEvents.length >= weatherSlotsNeeded) break;
+      }
+    }
+  }
+
+  return [...sunEvents, ...weatherEvents]
+    .sort((a, b) => a.ts - b.ts)
+    .slice(0, 2)
+    .map(({ time, condition }) => ({ time, condition }));
 }
 
 /**
@@ -690,13 +743,13 @@ const MOCK_SCENARIOS = {
     transit: MOCK_TRANSIT_STATES.normal,
   },
   "light-rain-clearing": {
-    label: "Light Rain → Clearing",
-    dateIso: "2026-10-18T08:15:00+02:00",
+    label: "Light Rain + Sunrise",
+    dateIso: "2026-10-18T06:45:00+02:00",
     current: { condition: "light-rain", tempC: 9, windKmh: 14, gustKmh: 22 },
     remainingDay: { highC: 14, lowC: 8 },
     transitions: [
-      { time: "11:00", condition: "cloudy" },
-      { time: "15:00", condition: "sunny" },
+      { time: "07:51", condition: "sunrise" },
+      { time: "11:00", condition: "sunny" },
     ],
     transit: MOCK_TRANSIT_STATES.delayed,
   },
@@ -725,13 +778,13 @@ const MOCK_SCENARIOS = {
     transit: MOCK_TRANSIT_STATES.delayed,
   },
   thunderstorm: {
-    label: "Thunderstorm + Gusts",
-    dateIso: "2026-07-24T16:15:00+02:00",
+    label: "Thunderstorm + Sunset",
+    dateIso: "2026-07-24T19:45:00+02:00",
     current: { condition: "thunderstorm", tempC: 23, windKmh: 34, gustKmh: 54 },
     remainingDay: { highC: 23, lowC: 16 },
     transitions: [
-      { time: "18:00", condition: "rain" },
-      { time: "20:00", condition: "partly-cloudy" },
+      { time: "21:00", condition: "rain" },
+      { time: "21:14", condition: "sunset" },
     ],
     transit: MOCK_TRANSIT_STATES.delayed,
   },
@@ -935,8 +988,7 @@ const DASHBOARD_CSS = `
   /* Bottom weather section */
   .bottom { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 5.8 * var(--s)); }
   .changes { list-style: none; display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
-  .changes li { display: flex; align-items: center; gap: calc(var(--u) * 2.25); font-size: calc(var(--u) * 4.25); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
-  .changes time { min-width: calc(var(--u) * 11.8); }
+  .changes li { display: flex; align-items: center; gap: calc(var(--u) * 1.4); font-size: calc(var(--u) * 4.25); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
   .ic-chg { width: calc(var(--u) * 6); height: calc(var(--u) * 6); }
 
   .wind {
@@ -1028,7 +1080,7 @@ function renderDashboardFragment(data, options = {}) {
 
   const changesHtml = transitions.length
     ? `<ul class="changes" aria-label="Expected weather changes">${transitions
-        .map((t) => `<li><time>${t.time}</time>${weatherIcon(t.condition, "ic ic-chg")}</li>`)
+        .map((t) => `<li>${weatherIcon(t.condition, "ic ic-chg")}<time>${t.time}</time></li>`)
         .join("")}</ul>`
     : "";
 

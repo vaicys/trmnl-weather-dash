@@ -205,33 +205,68 @@ function extractRemainingDayTemps(plzData, nowMs, todayKey) {
   return null;
 }
 
+const SUN_EVENT_LEAD_MS = 2 * 3600_000; // Show sunrise/sunset 2 hours prior
+
 /**
- * Extracts up to 2 next major weather-state transitions for the rest of today.
+ * Extracts precise upcoming sunrise/sunset events for the zipcode within the next 2 hours.
  */
-function extractTodayTransitions(plzData, currentCondition, nowMs, todayKey) {
+function extractUpcomingSunEvents(plzData, nowMs) {
   const graph = plzData?.graph;
-  const icons = graph?.weatherIcon3hV2 || graph?.weatherIcon3h;
-  const start = graph?.start;
-  if (!Array.isArray(icons) || typeof start !== "number") return [];
+  const events = [];
 
-  const transitions = [];
-  let prev = currentCondition;
-
-  for (let i = 0; i < icons.length; i++) {
-    const slotMs = start + i * 3 * 3600_000;
-    if (slotMs <= nowMs + 15 * 60_000) continue; // Only future changes (> 15 min ahead)
-    const z = zurichParts(slotMs);
-    if (z.dateKey !== todayKey) break;
-
-    const cond = mapMeteoSwissIcon(icons[i]);
-    if (cond !== prev) {
-      transitions.push({ time: z.time, condition: cond });
-      prev = cond;
-      if (transitions.length >= 2) break;
+  for (const [key, condition] of [
+    ["sunrise", "sunrise"],
+    ["sunset", "sunset"],
+  ]) {
+    const list = graph?.[key];
+    if (!Array.isArray(list)) continue;
+    for (const ms of list) {
+      if (typeof ms !== "number" || !Number.isFinite(ms)) continue;
+      if (ms > nowMs && ms <= nowMs + SUN_EVENT_LEAD_MS) {
+        const roundedMs = Math.round(ms / 60_000) * 60_000;
+        events.push({ ts: ms, time: zurichParts(roundedMs).time, condition });
+      }
     }
   }
 
-  return transitions;
+  return events.sort((a, b) => a.ts - b.ts);
+}
+
+/**
+ * Extracts up to 2 next major events for the rest of today.
+ * Sunrise/sunset within 2 hours always takes priority over weather transitions,
+ * and the final list (max 2) is sorted chronologically.
+ */
+function extractTodayTransitions(plzData, currentCondition, nowMs, todayKey) {
+  const sunEvents = extractUpcomingSunEvents(plzData, nowMs).slice(0, 2);
+  const weatherSlotsNeeded = Math.max(0, 2 - sunEvents.length);
+
+  const weatherEvents = [];
+  const graph = plzData?.graph;
+  const icons = graph?.weatherIcon3hV2 || graph?.weatherIcon3h;
+  const start = graph?.start;
+
+  if (weatherSlotsNeeded > 0 && Array.isArray(icons) && typeof start === "number") {
+    let prev = currentCondition;
+    for (let i = 0; i < icons.length; i++) {
+      const slotMs = start + i * 3 * 3600_000;
+      if (slotMs <= nowMs + 15 * 60_000) continue; // Only future changes (> 15 min ahead)
+      const z = zurichParts(slotMs);
+      if (z.dateKey !== todayKey) break;
+
+      const cond = mapMeteoSwissIcon(icons[i]);
+      if (cond !== prev) {
+        weatherEvents.push({ ts: slotMs, time: z.time, condition: cond });
+        prev = cond;
+        if (weatherEvents.length >= weatherSlotsNeeded) break;
+      }
+    }
+  }
+
+  return [...sunEvents, ...weatherEvents]
+    .sort((a, b) => a.ts - b.ts)
+    .slice(0, 2)
+    .map(({ time, condition }) => ({ time, condition }));
 }
 
 /**
