@@ -52,11 +52,12 @@ export function computeWindAlert(current) {
     : { isWindy: false, speedKmh: 0 };
 }
 
-function buildSortedDepartures(transit) {
+function buildSortedDepartures(transit, updatedTime) {
   const toMin = (t) => {
     const [h, m] = String(t).split(":").map(Number);
     return (h || 0) * 60 + (m || 0);
   };
+  const nowMin = toMin(updatedTime);
 
   const rows = [
     [transit.s4, "solid"],
@@ -66,20 +67,24 @@ function buildSortedDepartures(transit) {
       line: lineData.line,
       badgeStyle,
       time: dep.time,
+      ts: typeof dep.ts === "number" ? dep.ts : null,
       delayMin: dep.delayMin || 0,
       cancelled: Boolean(dep.cancelled),
       min: toMin(dep.time),
     }))
   );
 
-  // Handle midnight wrap-around (e.g. 23:55 before 00:05)
-  const wrap = rows.some((r) => r.min >= 1200) && rows.some((r) => r.min < 240);
-  const key = (r) => (wrap && r.min < 240 ? r.min + 1440 : r.min);
+  // Prefer exact epoch timestamps (live data); fall back to now-relative minutes (mock data)
+  const allHaveTs = rows.every((r) => r.ts !== null);
+  const key = (r) => {
+    if (allHaveTs) return r.ts;
+    return r.min < nowMin - 60 ? r.min + 1440 : r.min;
+  };
   return rows.sort((a, b) => key(a) - key(b)).slice(0, 6);
 }
 
-function renderTransit(transit) {
-  const rows = buildSortedDepartures(transit);
+function renderTransit(transit, updatedTime) {
+  const rows = buildSortedDepartures(transit, updatedTime);
   const alert = transit.s4?.disruption || transit.bus70?.disruption
     ? uiIcon("alert", "ic ic-alert")
     : "";
@@ -111,8 +116,8 @@ export const DASHBOARD_CSS = `
     container-type: size;
     position: fixed;
     inset: 0;
-    width: 100vw;
-    height: 100vh;
+    width: 100%;
+    height: 100%;
     background: var(--paper);
     color: var(--ink);
     font-family: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -284,11 +289,13 @@ export function renderDashboardFragment(data, options = {}) {
 
   const bottomHtml = changesHtml || windHtml ? `<div class="bottom">${changesHtml}${windHtml}</div>` : "";
 
+  const updatedTime = formatUpdatedTime(data.updatedIso || data.dateIso);
+
   return `<div class="mw-screen">
   <main class="dash">
     <header class="hdr">
       <h1>${formatLithuanianDate(data.dateIso)}</h1>
-      <time class="updated">${formatUpdatedTime(data.updatedIso || data.dateIso)}</time>
+      <time class="updated">${updatedTime}</time>
     </header>
     <div class="body${showTransit ? " has-transit" : ""}">
       <section class="weather" aria-label="Weather">
@@ -300,7 +307,7 @@ export function renderDashboardFragment(data, options = {}) {
         </div>
         ${bottomHtml}
       </section>
-      ${showTransit ? renderTransit(data.transit) : ""}
+      ${showTransit ? renderTransit(data.transit, updatedTime) : ""}
     </div>
   </main>
 </div>`;

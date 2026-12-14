@@ -62,6 +62,7 @@ export function parseLineDepartures(boardJson, { lineLabel, matchLine, matchTo }
 
     departures.push({
       time: zurichParts(scheduledMs).time,
+      ts: scheduledMs,
       delayMin,
       cancelled,
     });
