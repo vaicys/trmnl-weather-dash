@@ -1,24 +1,27 @@
 /**
- * Cloudflare Worker entry point — live MeteoSwiss + optional Manegg SBB/ZVV dashboard.
+ * Core HTTP request handler — TRMNL Weather Dash.
  *
  * GET query parameters:
- *   - ?transit=1         Include live Manegg departures (S4 → Zürich HB, 70 → Wollishofen, >= +8m)
- *   - ?plz=8041          Override Swiss postal code (default: 8041 Zürich Manegg)
+ *   - ?transit=1         Include live transit departures (>= +8m)
+ *   - ?plz=8041          Override Swiss postal code
  *   - ?format=html|json|fragment   Output format (default: html)
  *   - ?mock=<scenario>   Optional mock scenario override for design testing
  */
 
-import { fetchMeteoSwiss } from "./meteoswiss.js";
-import { fetchManeggTransit } from "./transit.js";
-import { MOCK_SCENARIOS, MOCK_TRANSIT_STATES } from "./mock-data.js";
-import { DASHBOARD_CSS, renderDashboardFragment } from "./render.js";
+import { fetchMeteoSwiss } from "./services/meteoswiss.js";
+import { fetchTransit } from "./services/transit.js";
+import { MOCK_SCENARIOS, MOCK_TRANSIT_STATES } from "./fixtures/scenarios.js";
+import {
+  renderDashboardDocument,
+  renderStyledFragment,
+} from "./ui/render.js";
 
 function respond(data, { showTransit, format, cacheSeconds }) {
   const cacheControl = cacheSeconds > 0 ? `public, max-age=${cacheSeconds}` : "no-store";
-  const inner = renderDashboardFragment(data, { showTransit });
 
   if (format === "json") {
-    return new Response(JSON.stringify({ ...data, showTransit, html: `<style>${DASHBOARD_CSS}</style>${inner}` }), {
+    const html = renderStyledFragment(data, { showTransit });
+    return new Response(JSON.stringify({ ...data, showTransit, html }), {
       headers: {
         "content-type": "application/json; charset=UTF-8",
         "cache-control": cacheControl,
@@ -28,22 +31,8 @@ function respond(data, { showTransit, format, cacheSeconds }) {
 
   const body =
     format === "fragment"
-      ? `<style>${DASHBOARD_CSS}</style>${inner}`
-      : `<!DOCTYPE html>
-<html lang="lt">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TRMNL Weather — Manegg</title>
-  <style>
-    html, body { width: 100%; height: 100%; margin: 0; background: #fff; }
-    ${DASHBOARD_CSS}
-  </style>
-</head>
-<body>
-${inner}
-</body>
-</html>`;
+      ? renderStyledFragment(data, { showTransit })
+      : renderDashboardDocument(data, { showTransit });
 
   return new Response(body, {
     headers: {
@@ -53,8 +42,7 @@ ${inner}
   });
 }
 
-export default {
-  async fetch(request, env, ctx) {
+export async function handleRequest(request, env, ctx) {
     const url = new URL(request.url);
     const showTransit = url.searchParams.get("transit") === "1" || url.searchParams.get("transit") === "true";
     const format = url.searchParams.get("format") || "html";
@@ -85,7 +73,7 @@ export default {
     try {
       const [weather, transit] = await Promise.all([
         fetchMeteoSwiss({ plz }),
-        showTransit ? fetchManeggTransit() : Promise.resolve(null),
+        showTransit ? fetchTransit() : Promise.resolve(null),
       ]);
 
       const data = { ...weather, transit };
@@ -95,11 +83,10 @@ export default {
         ctx.waitUntil(cache.put(cacheKey, response.clone()));
       }
       return response;
-    } catch (err) {
-      return new Response(`Weather service error: ${err?.message || "unknown error"}`, {
-        status: 502,
-        headers: { "content-type": "text/plain; charset=UTF-8", "cache-control": "no-store" },
-      });
-    }
-  },
-};
+  } catch (err) {
+    return new Response(`Weather service error: ${err?.message || "unknown error"}`, {
+      status: 502,
+      headers: { "content-type": "text/plain; charset=UTF-8", "cache-control": "no-store" },
+    });
+  }
+}

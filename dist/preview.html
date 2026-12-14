@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TRMNL Weather — Manegg</title>
+  <title>TRMNL Weather Dash</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -61,9 +61,7 @@
       cursor: pointer;
     }
 
-    .btn:hover {
-      background: #f3f3f1;
-    }
+    .btn:hover { background: #f3f3f1; }
 
     .btn.active {
       background: #111;
@@ -101,7 +99,6 @@
     }
 
     .device-frame--x {
-      /* Exact 4:3 aspect ratio of TRMNL X (1872x1404), scaled 0.5x for desktop viewing */
       width: 936px;
       height: 702px;
     }
@@ -122,7 +119,7 @@
   <div class="toolbar">
     <div class="toolbar-group" id="scenario-buttons">
       <span class="toolbar-label">Source</span>
-      <button class="btn" data-scenario="live" type="button">Live (Manegg)</button>
+      <button class="btn" data-scenario="live" type="button">Live</button>
     </div>
 
     <div class="toolbar-group" id="transit-buttons">
@@ -156,7 +153,6 @@
   </div>
 
   <script>
-    // ---- Inlined modules from src/ ----
     /**
  * Minimal 1-bit monochrome Swiss line-illustration SVG icons.
  */
@@ -284,8 +280,246 @@ const uiIcon = (name, cls = "") => {
   return icon ? svg(icon.body, cls, icon.box) : "";
 };
 
-    /**
- * Live MeteoSwiss hybrid weather data client for Zürich Manegg (PLZ 8041).
+/**
+ * 1-bit monochrome Swiss typography stylesheet for TRMNL OG (800x480) and TRMNL X (1872x1404).
+ */
+
+const DASHBOARD_CSS = `
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  .mw-screen {
+    --ink: #000;
+    --paper: #fff;
+    --u: min(1cqw, 1.6666cqh);
+    --bw: max(2px, calc(var(--u) * .26));
+    container-type: size;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: none;
+    overflow: hidden;
+  }
+
+  .dash {
+    width: 100%;
+    height: 100%;
+    padding: calc(var(--u) * 3.2) calc(var(--u) * 4.8);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ic { display: block; flex-shrink: 0; }
+
+  /* Header */
+  .hdr {
+    padding-bottom: calc(var(--u) * 1.8);
+    border-bottom: var(--bw) solid var(--ink);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: calc(var(--u) * 2);
+  }
+  .hdr h1 { font-size: calc(var(--u) * 4.3); font-weight: 700; letter-spacing: -.025em; line-height: 1.05; }
+  .updated { font-size: calc(var(--u) * 2); font-weight: 500; letter-spacing: .01em; line-height: 1; white-space: nowrap; }
+
+  /* Main body */
+  .body {
+    --s: 1.15;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    padding-top: calc(var(--u) * 2.4);
+  }
+  .body.has-transit { --s: 1; grid-template-columns: 2fr 1fr; gap: calc(var(--u) * 3.2); }
+
+  /* Weather pane */
+  .weather {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--u) * 4.6);
+    min-width: 0;
+  }
+  .hero { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 3.2 * var(--s)); }
+  .ic-hero { width: calc(var(--u) * 17 * var(--s)); height: calc(var(--u) * 17 * var(--s)); }
+  .temp-row { display: flex; align-items: baseline; gap: calc(var(--u) * 1.8 * var(--s)); white-space: nowrap; }
+  .temp { font-size: calc(var(--u) * 15.1 * var(--s)); font-weight: 800; letter-spacing: -.045em; line-height: .88; }
+  .ext {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--u) * .4);
+    font-size: calc(var(--u) * 8.4 * var(--s));
+    font-weight: 700;
+    letter-spacing: -.03em;
+    line-height: .9;
+  }
+  .ic-ext { width: calc(var(--u) * 5.2 * var(--s)); height: calc(var(--u) * 5.2 * var(--s)); }
+
+  /* Bottom weather section */
+  .bottom { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 5.8 * var(--s)); }
+  .changes { list-style: none; display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
+  .changes li { display: flex; align-items: center; gap: calc(var(--u) * 1.4); font-size: calc(var(--u) * 4.25); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+  .ic-chg { width: calc(var(--u) * 6); height: calc(var(--u) * 6); }
+
+  .wind {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--u) * 1.4);
+    padding: calc(var(--u) * 1.05) calc(var(--u) * 2);
+    border: max(2px, calc(var(--u) * .32)) solid var(--ink);
+    border-radius: calc(var(--u) * 1.5);
+    font-size: calc(var(--u) * 3.6);
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .ic-wind { width: calc(var(--u) * 4.4); height: calc(var(--u) * 4.4); }
+
+  /* Optional right 1/3 transit column */
+  .transit {
+    border-left: var(--bw) solid var(--ink);
+    padding: calc(var(--u) * .6) 0 calc(var(--u) * .6) calc(var(--u) * 3.4);
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--u) * 2.4);
+    min-width: 0;
+  }
+  .transit-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--u) * 1.4);
+    padding-bottom: calc(var(--u) * 1.3);
+    border-bottom: max(1.5px, calc(var(--u) * .2)) solid var(--ink);
+    font-size: calc(var(--u) * 3.3);
+    font-weight: 700;
+    letter-spacing: -.02em;
+    line-height: 1.05;
+  }
+  .ic-alert { width: calc(var(--u) * 3.5); height: calc(var(--u) * 3.5); }
+
+  .deps {
+    list-style: none;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: calc(var(--u) * 1.4);
+  }
+  .dep { display: flex; align-items: center; gap: calc(var(--u) * 1.6); white-space: nowrap; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: calc(var(--u) * 5.6);
+    padding: calc(var(--u) * .5) calc(var(--u) * 1);
+    border: var(--bw) solid var(--ink);
+    border-radius: calc(var(--u) * .8);
+    font-size: calc(var(--u) * 2.6);
+    font-weight: 800;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  .badge-solid { background: var(--ink); color: var(--paper); }
+  .badge-outline { background: var(--paper); color: var(--ink); }
+  .dep-time { font-size: calc(var(--u) * 3.75); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+  .dep-time s { text-decoration-thickness: max(2px, calc(var(--u) * .3)); }
+  .dep-delay, .dep-x {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: max(2px, calc(var(--u) * .24)) solid var(--ink);
+    border-radius: calc(var(--u) * .55);
+    font-size: calc(var(--u) * 2.5);
+    font-weight: 800;
+    line-height: 1;
+  }
+  .dep-delay { padding: calc(var(--u) * .28) calc(var(--u) * .7); }
+  .dep-x { width: calc(var(--u) * 3.1); height: calc(var(--u) * 3.1); }
+`;
+
+/**
+ * Pure HTML templates for the TRMNL dashboard.
+ */
+
+function transitTemplate({ alertIcon, rows }) {
+  const items = rows
+    .map((r) => {
+      const time = r.cancelled ? `<s>${r.time}</s>` : r.time;
+      const tag = r.cancelled
+        ? `<span class="dep-x" aria-label="Cancelled">×</span>`
+        : r.delayMin > 0
+          ? `<span class="dep-delay">+${r.delayMin}'</span>`
+          : "";
+      return `<li class="dep"><span class="badge badge-${r.badgeStyle}">${r.line}</span><span class="dep-time">${time}</span>${tag}</li>`;
+    })
+    .join("");
+
+  return `<aside class="transit" aria-label="Transit departures">
+    <div class="transit-hdr"><span>Manegg</span>${alertIcon}</div>
+    <ul class="deps">${items}</ul>
+  </aside>`;
+}
+
+function dashboardFragmentTemplate({
+  dateLabel,
+  updatedTime,
+  showTransit,
+  heroIcon,
+  tempC,
+  extremeHtml,
+  bottomHtml,
+  transitHtml,
+}) {
+  return `<div class="mw-screen">
+  <main class="dash">
+    <header class="hdr">
+      <h1>${dateLabel}</h1>
+      <time class="updated">${updatedTime}</time>
+    </header>
+    <div class="body${showTransit ? " has-transit" : ""}">
+      <section class="weather" aria-label="Weather">
+        <div class="hero">
+          ${heroIcon}
+          <div class="temp-row">
+            <span class="temp">${tempC}°</span>${extremeHtml}
+          </div>
+        </div>
+        ${bottomHtml}
+      </section>
+      ${transitHtml}
+    </div>
+  </main>
+</div>`;
+}
+
+function dashboardDocumentTemplate({ css, innerHtml }) {
+  return `<!DOCTYPE html>
+<html lang="lt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRMNL Weather Dash</title>
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; background: #fff; }
+    ${css}
+  </style>
+</head>
+<body>
+${innerHtml}
+</body>
+</html>`;
+}
+
+/**
+ * Live MeteoSwiss hybrid weather data client for TRMNL Weather Dash.
  *
  * Combines:
  *  1. Official SwissMetNet (SMN) 10-minute live station observations (VQHA80.csv)
@@ -568,7 +802,7 @@ function normalizeMeteoSwiss(plzData, smnData, now = new Date()) {
   const baseCondition = mapMeteoSwissIcon(rawIcon);
   const condition = applyLiveRainOverride(baseCondition, liveMeasuredPrecip10m);
 
-  // Prefer localized PLZ temperature (matches Manegg elevation ~430m), fall back to SMN
+  // Prefer localized PLZ temperature (matches local elevation), fall back to SMN
   const tempC = plzData?.currentWeather?.temperature ?? smnData?.tempC ?? 0;
   const windKmh = smnData?.windKmh ?? 0;
   const gustKmh = smnData?.gustKmh ?? 0;
@@ -605,14 +839,9 @@ async function fetchMeteoSwiss({ plz = DEFAULT_PLZ, station = DEFAULT_STATION } 
   return normalizeMeteoSwiss(plzData, smnData);
 }
 
-    /**
- * Live SBB / ZVV transit client for Zürich Manegg via transport.opendata.ch.
- *
- * Queries:
- *  - Train S4 → Zürich HB from "Zürich Manegg"
- *  - Bus 70   → Zürich Wollishofen, Bahnhof from "Zürich, Manegg"
- *
- * Filters to up to 2 next departures per line starting at >= +8 minutes from now,
+/**
+ * Live SBB / ZVV transit client via transport.opendata.ch.
+ * Filters to next departures per line starting at >= +8 minutes from now,
  * preserving live delays and cancellations (showCancelled=1).
  */
 
@@ -687,9 +916,9 @@ function parseLineDepartures(boardJson, { lineLabel, matchLine, matchTo }, now =
 }
 
 /**
- * Fetches live departures for S4 (to Zürich HB) and Bus 70 (to Wollishofen) from Manegg.
+ * Fetches live departures for configured train and bus lines.
  */
-async function fetchManeggTransit(now = new Date()) {
+async function fetchTransit(now = new Date()) {
   const cfCache = { cacheTtl: 30, cacheEverything: true };
   const [trainRes, busRes] = await Promise.allSettled([
     fetch(TRAIN_BOARD_URL, { headers: TRANSIT_HEADERS, cf: cfCache }),
@@ -725,7 +954,7 @@ async function fetchManeggTransit(now = new Date()) {
   return { s4, bus70 };
 }
 
-    /**
+/**
  * Mock weather & transit scenarios for design verification.
  * Data shape matches the normalized contract for MeteoSwiss + SBB/ZVV.
  */
@@ -816,10 +1045,11 @@ const MOCK_SCENARIOS = {
   },
 };
 
-    /**
- * Pure HTML + CSS + inline SVG renderer for the TRMNL Local Weather Dashboard.
- * Scales proportionally via CSS container queries from TRMNL OG (800x480) to TRMNL X (1872x1404).
+/**
+ * Dashboard view-model formatting and rendering logic.
  */
+
+
 
 const LT_WEEKDAYS = [
   "Sekmadienis", "Pirmadienis", "Antradienis", "Trečiadienis",
@@ -890,205 +1120,19 @@ function buildSortedDepartures(transit, updatedTime) {
     }))
   );
 
-  // Prefer exact epoch timestamps (live data); fall back to now-relative minutes (mock data)
   const allHaveTs = rows.every((r) => r.ts !== null);
-  const key = (r) => {
-    if (allHaveTs) return r.ts;
-    return r.min < nowMin - 60 ? r.min + 1440 : r.min;
-  };
+  const key = (r) => (allHaveTs ? r.ts : r.min < nowMin - 60 ? r.min + 1440 : r.min);
   return rows.sort((a, b) => key(a) - key(b)).slice(0, 6);
 }
-
-function renderTransit(transit, updatedTime) {
-  const rows = buildSortedDepartures(transit, updatedTime);
-  const alert = transit.s4?.disruption || transit.bus70?.disruption
-    ? uiIcon("alert", "ic ic-alert")
-    : "";
-
-  const items = rows.map((r) => {
-    const time = r.cancelled ? `<s>${r.time}</s>` : r.time;
-    const tag = r.cancelled
-      ? `<span class="dep-x" aria-label="Cancelled">×</span>`
-      : r.delayMin > 0
-        ? `<span class="dep-delay">+${r.delayMin}'</span>`
-        : "";
-    return `<li class="dep"><span class="badge badge-${r.badgeStyle}">${r.line}</span><span class="dep-time">${time}</span>${tag}</li>`;
-  }).join("");
-
-  return `<aside class="transit" aria-label="Manegg departures">
-    <div class="transit-hdr"><span>Manegg</span>${alert}</div>
-    <ul class="deps">${items}</ul>
-  </aside>`;
-}
-
-const DASHBOARD_CSS = `
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  .mw-screen {
-    --ink: #000;
-    --paper: #fff;
-    --u: min(1cqw, 1.6666cqh);
-    --bw: max(2px, calc(var(--u) * .26));
-    container-type: size;
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    background: var(--paper);
-    color: var(--ink);
-    font-family: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
-    font-variant-numeric: tabular-nums;
-    -webkit-font-smoothing: none;
-    overflow: hidden;
-  }
-
-  .dash {
-    width: 100%;
-    height: 100%;
-    padding: calc(var(--u) * 3.2) calc(var(--u) * 4.8);
-    display: flex;
-    flex-direction: column;
-  }
-
-  .ic { display: block; flex-shrink: 0; }
-
-  /* Header */
-  .hdr {
-    padding-bottom: calc(var(--u) * 1.8);
-    border-bottom: var(--bw) solid var(--ink);
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: calc(var(--u) * 2);
-  }
-  .hdr h1 { font-size: calc(var(--u) * 4.3); font-weight: 700; letter-spacing: -.025em; line-height: 1.05; }
-  .updated { font-size: calc(var(--u) * 2); font-weight: 500; letter-spacing: .01em; line-height: 1; white-space: nowrap; }
-
-  /* Main body */
-  .body {
-    --s: 1.15;
-    flex: 1;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: 1fr;
-    padding-top: calc(var(--u) * 2.4);
-  }
-  .body.has-transit { --s: 1; grid-template-columns: 2fr 1fr; gap: calc(var(--u) * 3.2); }
-
-  /* Weather pane */
-  .weather {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: calc(var(--u) * 4.6);
-    min-width: 0;
-  }
-  .hero { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 3.2 * var(--s)); }
-  .ic-hero { width: calc(var(--u) * 17 * var(--s)); height: calc(var(--u) * 17 * var(--s)); }
-  .temp-row { display: flex; align-items: baseline; gap: calc(var(--u) * 1.8 * var(--s)); white-space: nowrap; }
-  .temp { font-size: calc(var(--u) * 15.1 * var(--s)); font-weight: 800; letter-spacing: -.045em; line-height: .88; }
-  .ext {
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--u) * .4);
-    font-size: calc(var(--u) * 8.4 * var(--s));
-    font-weight: 700;
-    letter-spacing: -.03em;
-    line-height: .9;
-  }
-  .ic-ext { width: calc(var(--u) * 5.2 * var(--s)); height: calc(var(--u) * 5.2 * var(--s)); }
-
-  /* Bottom weather section */
-  .bottom { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 5.8 * var(--s)); }
-  .changes { list-style: none; display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
-  .changes li { display: flex; align-items: center; gap: calc(var(--u) * 1.4); font-size: calc(var(--u) * 4.25); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
-  .ic-chg { width: calc(var(--u) * 6); height: calc(var(--u) * 6); }
-
-  .wind {
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--u) * 1.4);
-    padding: calc(var(--u) * 1.05) calc(var(--u) * 2);
-    border: max(2px, calc(var(--u) * .32)) solid var(--ink);
-    border-radius: calc(var(--u) * 1.5);
-    font-size: calc(var(--u) * 3.6);
-    font-weight: 700;
-    line-height: 1;
-    white-space: nowrap;
-  }
-  .ic-wind { width: calc(var(--u) * 4.4); height: calc(var(--u) * 4.4); }
-
-  /* Optional right 1/3 transit column */
-  .transit {
-    border-left: var(--bw) solid var(--ink);
-    padding: calc(var(--u) * .6) 0 calc(var(--u) * .6) calc(var(--u) * 3.4);
-    display: flex;
-    flex-direction: column;
-    gap: calc(var(--u) * 2.4);
-    min-width: 0;
-  }
-  .transit-hdr {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: calc(var(--u) * 1.4);
-    padding-bottom: calc(var(--u) * 1.3);
-    border-bottom: max(1.5px, calc(var(--u) * .2)) solid var(--ink);
-    font-size: calc(var(--u) * 3.3);
-    font-weight: 700;
-    letter-spacing: -.02em;
-    line-height: 1.05;
-  }
-  .ic-alert { width: calc(var(--u) * 3.5); height: calc(var(--u) * 3.5); }
-
-  .deps {
-    list-style: none;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: calc(var(--u) * 1.4);
-  }
-  .dep { display: flex; align-items: center; gap: calc(var(--u) * 1.6); white-space: nowrap; }
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: calc(var(--u) * 5.6);
-    padding: calc(var(--u) * .5) calc(var(--u) * 1);
-    border: var(--bw) solid var(--ink);
-    border-radius: calc(var(--u) * .8);
-    font-size: calc(var(--u) * 2.6);
-    font-weight: 800;
-    line-height: 1;
-    flex-shrink: 0;
-  }
-  .badge-solid { background: var(--ink); color: var(--paper); }
-  .badge-outline { background: var(--paper); color: var(--ink); }
-  .dep-time { font-size: calc(var(--u) * 3.75); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
-  .dep-time s { text-decoration-thickness: max(2px, calc(var(--u) * .3)); }
-  .dep-delay, .dep-x {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: max(2px, calc(var(--u) * .24)) solid var(--ink);
-    border-radius: calc(var(--u) * .55);
-    font-size: calc(var(--u) * 2.5);
-    font-weight: 800;
-    line-height: 1;
-  }
-  .dep-delay { padding: calc(var(--u) * .28) calc(var(--u) * .7); }
-  .dep-x { width: calc(var(--u) * 3.1); height: calc(var(--u) * 3.1); }
-`;
 
 function renderDashboardFragment(data, options = {}) {
   const showTransit = Boolean(options.showTransit && data.transit);
   const extreme = computeRemainingExtreme(data.current.tempC, data.remainingDay);
   const wind = computeWindAlert(data.current);
   const transitions = (data.transitions || []).slice(0, 2);
+  const updatedTime = formatUpdatedTime(data.updatedIso || data.dateIso);
 
-  const extHtml = extreme
+  const extremeHtml = extreme
     ? `<span class="ext">${uiIcon(extreme.direction === "up" ? "arrow-up" : "arrow-down", "ic ic-ext")}${extreme.tempC}°</span>`
     : "";
 
@@ -1104,49 +1148,36 @@ function renderDashboardFragment(data, options = {}) {
 
   const bottomHtml = changesHtml || windHtml ? `<div class="bottom">${changesHtml}${windHtml}</div>` : "";
 
-  const updatedTime = formatUpdatedTime(data.updatedIso || data.dateIso);
+  const transitHtml = showTransit
+    ? transitTemplate({
+        alertIcon: data.transit.s4?.disruption || data.transit.bus70?.disruption ? uiIcon("alert", "ic ic-alert") : "",
+        rows: buildSortedDepartures(data.transit, updatedTime),
+      })
+    : "";
 
-  return `<div class="mw-screen">
-  <main class="dash">
-    <header class="hdr">
-      <h1>${formatLithuanianDate(data.dateIso)}</h1>
-      <time class="updated">${updatedTime}</time>
-    </header>
-    <div class="body${showTransit ? " has-transit" : ""}">
-      <section class="weather" aria-label="Weather">
-        <div class="hero">
-          ${weatherIcon(data.current.condition, "ic ic-hero")}
-          <div class="temp-row">
-            <span class="temp">${Math.round(data.current.tempC)}°</span>${extHtml}
-          </div>
-        </div>
-        ${bottomHtml}
-      </section>
-      ${showTransit ? renderTransit(data.transit, updatedTime) : ""}
-    </div>
-  </main>
-</div>`;
+  return dashboardFragmentTemplate({
+    dateLabel: formatLithuanianDate(data.dateIso),
+    updatedTime,
+    showTransit,
+    heroIcon: weatherIcon(data.current.condition, "ic ic-hero"),
+    tempC: Math.round(data.current.tempC),
+    extremeHtml,
+    bottomHtml,
+    transitHtml,
+  });
+}
+
+function renderStyledFragment(data, options = {}) {
+  return `<style>${DASHBOARD_CSS}</style>${renderDashboardFragment(data, options)}`;
 }
 
 function renderDashboardDocument(data, options = {}) {
-  return `<!DOCTYPE html>
-<html lang="lt">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TRMNL Weather — Manegg</title>
-  <style>
-    html, body { width: 100%; height: 100%; margin: 0; background: #fff; }
-    ${DASHBOARD_CSS}
-  </style>
-</head>
-<body>
-${renderDashboardFragment(data, options)}
-</body>
-</html>`;
+  return dashboardDocumentTemplate({
+    css: DASHBOARD_CSS,
+    innerHtml: renderDashboardFragment(data, options),
+  });
 }
 
-    // ---- Controller ----
     const params = new URLSearchParams(window.location.search);
     const isHttp = window.location.protocol.startsWith("http");
     const transitOff = params.get("transit") === "0" || params.get("transit") === "false";
@@ -1208,31 +1239,6 @@ ${renderDashboardFragment(data, options)}
       window.open(URL.createObjectURL(blob), "_blank", "noopener");
     });
 
-    async function loadLiveData(showTransit) {
-      const res = await fetch(`/api/live?plz=8041&transit=${showTransit ? "1" : "0"}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const raw = await res.json();
-      const smn = raw.smnCsv ? parseSmnCsv(raw.smnCsv) : null;
-      const weather = normalizeMeteoSwiss(raw.plz, smn, new Date());
-      let transit = null;
-      if (showTransit) {
-        const now = new Date();
-        transit = {
-          s4: parseLineDepartures(raw.trainBoard, {
-            lineLabel: "S4",
-            matchLine: (name, number, cat) => /^S\s*4$/i.test(name) || (String(cat).toUpperCase() === "S" && number === "4"),
-            matchTo: (to) => /Zürich\s+HB/i.test(to),
-          }, now),
-          bus70: parseLineDepartures(raw.busBoard, {
-            lineLabel: "70",
-            matchLine: (name, number) => /\b70\b/.test(name) || number === "70",
-            matchTo: (to) => /Wollishofen|Morgental/i.test(to),
-          }, now),
-        };
-      }
-      return { ...weather, transit };
-    }
-
     async function render() {
       const showTransit = state.transit !== "off";
 
@@ -1256,11 +1262,12 @@ ${renderDashboardFragment(data, options)}
       if (state.scenario === "live") {
         metaUrl.textContent = `?transit=${showTransit ? "1" : "0"} (live)`;
         try {
-          const liveData = await loadLiveData(showTransit);
-          lastRenderedHtml = renderDashboardDocument(liveData, { showTransit });
+          const res = await fetch(`/?transit=${showTransit ? "1" : "0"}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          lastRenderedHtml = await res.text();
           iframe.srcdoc = lastRenderedHtml;
         } catch (err) {
-          iframe.srcdoc = `<body style="font-family:sans-serif;padding:32px"><h3>Live mode requires local dev server</h3><p>Run <code>python3 scripts/dev_server.py</code> and open <code>http://127.0.0.1:8787/</code> (or deploy to Cloudflare Workers).</p><pre>${err.message}</pre></body>`;
+          iframe.srcdoc = `<body style="font-family:sans-serif;padding:32px"><h3>Live mode requires local dev server</h3><p>Run <code>npm run dev</code> and open <code>http://127.0.0.1:8787/preview</code>.</p><pre>${err.message}</pre></body>`;
         }
         return;
       }

@@ -1,35 +1,9 @@
-#!/usr/bin/env node
-/**
- * Bundles src/icons.js, src/meteoswiss.js, src/transit.js, src/mock-data.js, and src/render.js
- * into a single self-contained preview.html (opens directly in any browser, including file://).
- */
-
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const SRC = resolve(ROOT, "src");
-
-function stripEsmSyntax(code) {
-  return code
-    .replace(/^\s*import\s+.*?;\s*$/gm, "")
-    .replace(/\bexport\s+(async\s+function|const|function|let|var)\b/g, "$1")
-    .trim();
-}
-
-const iconsJs = stripEsmSyntax(readFileSync(resolve(SRC, "icons.js"), "utf8"));
-const meteoJs = stripEsmSyntax(readFileSync(resolve(SRC, "meteoswiss.js"), "utf8"));
-const transitJs = stripEsmSyntax(readFileSync(resolve(SRC, "transit.js"), "utf8"));
-const mockJs = stripEsmSyntax(readFileSync(resolve(SRC, "mock-data.js"), "utf8"));
-const renderJs = stripEsmSyntax(readFileSync(resolve(SRC, "render.js"), "utf8"));
-
-const html = `<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="lt">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TRMNL Weather — Manegg</title>
+  <title>TRMNL Weather Dash</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -145,7 +119,7 @@ const html = `<!DOCTYPE html>
   <div class="toolbar">
     <div class="toolbar-group" id="scenario-buttons">
       <span class="toolbar-label">Source</span>
-      <button class="btn" data-scenario="live" type="button">Live (Manegg)</button>
+      <button class="btn" data-scenario="live" type="button">Live</button>
     </div>
 
     <div class="toolbar-group" id="transit-buttons">
@@ -179,18 +153,8 @@ const html = `<!DOCTYPE html>
   </div>
 
   <script>
-    // ---- Inlined modules from src/ ----
-    ${iconsJs}
+    /* __INLINED_MODULES__ */
 
-    ${meteoJs}
-
-    ${transitJs}
-
-    ${mockJs}
-
-    ${renderJs}
-
-    // ---- Controller ----
     const params = new URLSearchParams(window.location.search);
     const isHttp = window.location.protocol.startsWith("http");
     const transitOff = params.get("transit") === "0" || params.get("transit") === "false";
@@ -273,14 +237,14 @@ const html = `<!DOCTYPE html>
           : "TRMNL OG · 800 × 480 px";
 
       if (state.scenario === "live") {
-        metaUrl.textContent = \`?transit=\${showTransit ? "1" : "0"} (live)\`;
+        metaUrl.textContent = `?transit=${showTransit ? "1" : "0"} (live)`;
         try {
-          const res = await fetch(\`/?transit=\${showTransit ? "1" : "0"}\`);
-          if (!res.ok) throw new Error(\`HTTP \${res.status}\`);
+          const res = await fetch(`/?transit=${showTransit ? "1" : "0"}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
           lastRenderedHtml = await res.text();
           iframe.srcdoc = lastRenderedHtml;
         } catch (err) {
-          iframe.srcdoc = \`<body style="font-family:sans-serif;padding:32px"><h3>Live mode requires local dev server</h3><p>Run <code>node scripts/dev-server.js</code> and open <code>http://127.0.0.1:8787/preview</code>.</p><pre>\${err.message}</pre></body>\`;
+          iframe.srcdoc = `<body style="font-family:sans-serif;padding:32px"><h3>Live mode requires local dev server</h3><p>Run <code>npm run dev</code> and open <code>http://127.0.0.1:8787/preview</code>.</p><pre>${err.message}</pre></body>`;
         }
         return;
       }
@@ -292,8 +256,8 @@ const html = `<!DOCTYPE html>
       lastRenderedHtml = renderDashboardDocument(data, { showTransit });
       iframe.srcdoc = lastRenderedHtml;
 
-      const q = \`?mock=\${state.scenario}&transit=\${showTransit ? "1" : "0"}\` +
-        (showTransit ? \`&transitState=\${state.transit}\` : "");
+      const q = `?mock=${state.scenario}&transit=${showTransit ? "1" : "0"}` +
+        (showTransit ? `&transitState=${state.transit}` : "");
       metaUrl.textContent = q;
     }
 
@@ -301,8 +265,3 @@ const html = `<!DOCTYPE html>
   </script>
 </body>
 </html>
-`;
-
-const outPath = resolve(ROOT, "preview.html");
-writeFileSync(outPath, html, "utf8");
-console.log(`Wrote ${outPath} (${html.length.toLocaleString()} bytes)`);

@@ -1,11 +1,6 @@
 /**
- * Live SBB / ZVV transit client for Zürich Manegg via transport.opendata.ch.
- *
- * Queries:
- *  - Train S4 → Zürich HB from "Zürich Manegg"
- *  - Bus 70   → Zürich Wollishofen, Bahnhof from "Zürich, Manegg"
- *
- * Filters to up to 2 next departures per line starting at >= +8 minutes from now,
+ * Live SBB / ZVV transit client via transport.opendata.ch.
+ * Filters to next departures per line starting at >= +8 minutes from now,
  * preserving live delays and cancellations (showCancelled=1).
  */
 
@@ -82,9 +77,9 @@ export function parseLineDepartures(boardJson, { lineLabel, matchLine, matchTo }
 }
 
 /**
- * Fetches live departures for S4 (to Zürich HB) and Bus 70 (to Wollishofen) from Manegg.
+ * Fetches live departures for configured train and bus lines.
  */
-export async function fetchManeggTransit(now = new Date()) {
+export async function fetchTransit(now = new Date()) {
   const cfCache = { cacheTtl: 30, cacheEverything: true };
   const [trainRes, busRes] = await Promise.allSettled([
     fetch(TRAIN_BOARD_URL, { headers: TRANSIT_HEADERS, cf: cfCache }),

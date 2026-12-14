@@ -1,5 +1,5 @@
 /**
- * Live MeteoSwiss hybrid weather data client for Zürich Manegg (PLZ 8041).
+ * Live MeteoSwiss hybrid weather data client for TRMNL Weather Dash.
  *
  * Combines:
  *  1. Official SwissMetNet (SMN) 10-minute live station observations (VQHA80.csv)
@@ -282,7 +282,7 @@ export function normalizeMeteoSwiss(plzData, smnData, now = new Date()) {
   const baseCondition = mapMeteoSwissIcon(rawIcon);
   const condition = applyLiveRainOverride(baseCondition, liveMeasuredPrecip10m);
 
-  // Prefer localized PLZ temperature (matches Manegg elevation ~430m), fall back to SMN
+  // Prefer localized PLZ temperature (matches local elevation), fall back to SMN
   const tempC = plzData?.currentWeather?.temperature ?? smnData?.tempC ?? 0;
   const windKmh = smnData?.windKmh ?? 0;
   const gustKmh = smnData?.gustKmh ?? 0;

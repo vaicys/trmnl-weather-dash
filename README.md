@@ -12,8 +12,8 @@ Weather dashboard, powered by live **MeteoSwiss** weather data and **SBB/ZVV** t
 
 ```bash
 # Run local server (Node 18+): live at http://127.0.0.1:8787/, preview at /preview
-node scripts/dev-server.js
+npm run dev
 
-# Rebuild standalone preview.html after editing src/
-node scripts/build.js
+# Rebuild standalone dist/preview.html after editing src/
+npm run build:preview
 ```

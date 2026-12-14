@@ -14,7 +14,7 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import worker from "../src/worker.js";
+import { handleRequest } from "../src/handler.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.PORT || 8787);
@@ -23,7 +23,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
 
   if (url.pathname === "/preview" || url.pathname === "/preview.html") {
-    const html = readFileSync(resolve(ROOT, "preview.html"), "utf8");
+    const html = readFileSync(resolve(ROOT, "dist/preview.html"), "utf8");
     res.writeHead(200, { "content-type": "text/html; charset=UTF-8", "cache-control": "no-store" });
     res.end(html);
     return;
@@ -31,7 +31,7 @@ const server = createServer(async (req, res) => {
 
   try {
     const webReq = new Request(url.toString(), { method: req.method });
-    const webRes = await worker.fetch(webReq, {}, { waitUntil: () => {} });
+    const webRes = await handleRequest(webReq, {}, { waitUntil: () => {} });
     res.writeHead(webRes.status, Object.fromEntries(webRes.headers.entries()));
     res.end(await webRes.text());
   } catch (err) {
