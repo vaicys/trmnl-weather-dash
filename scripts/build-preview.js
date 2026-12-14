@@ -36,6 +36,14 @@ const html = template.replace("/* __INLINED_MODULES__ */", () => bundle);
 
 const distDir = resolve(ROOT, "dist");
 mkdirSync(distDir, { recursive: true });
-const outPath = resolve(distDir, "preview.html");
-writeFileSync(outPath, html, "utf8");
-console.log(`Wrote ${outPath} (${html.length.toLocaleString()} bytes)`);
+
+const previewOut = resolve(distDir, "preview.html");
+writeFileSync(previewOut, html, "utf8");
+console.log(`Wrote ${previewOut} (${html.length.toLocaleString()} bytes)`);
+
+const iconsBundle = stripEsmSyntax(readFileSync(resolve(SRC, "ui/icons.js"), "utf8"));
+const iconsTpl = readFileSync(resolve(ROOT, "scripts/icons-template.html"), "utf8");
+const iconsHtml = iconsTpl.replace("/* __INLINED_ICONS__ */", () => iconsBundle);
+const iconsOut = resolve(distDir, "icons.html");
+writeFileSync(iconsOut, iconsHtml, "utf8");
+console.log(`Wrote ${iconsOut} (${iconsHtml.length.toLocaleString()} bytes)`);

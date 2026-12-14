@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRMNL Weather Dash — Icon Showcase</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #f5f5f3;
+      color: #000;
+      font-family: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      padding: 28px 24px 48px;
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 16px;
+      border-bottom: 2px solid #000;
+      margin-bottom: 24px;
+    }
+    h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+    h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #555; margin: 28px 0 12px; }
+    .btn {
+      border: 1.5px solid #000;
+      background: #fff;
+      color: #000;
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn.active { background: #000; color: #fff; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      --paper: #fff;
+      background: #fff;
+      border: 1.5px solid #d4d4d0;
+      border-radius: 10px;
+      padding: 18px 16px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    body.eink .card {
+      border-color: #000;
+      filter: grayscale(100%) contrast(1000%);
+    }
+    .sizes {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 18px;
+    }
+    .ic-lg { width: 112px; height: 112px; display: block; }
+    .ic-sm { width: 44px; height: 44px; display: block; }
+    .name {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>TRMNL Weather Dash — Icons</h1>
+    <button class="btn" id="btn-eink" type="button">1-Bit E-Ink Sim</button>
+  </header>
+
+  <h2>Weather &amp; Sun Icons</h2>
+  <div class="grid" id="weather-grid"></div>
+
+  <h2>UI Icons</h2>
+  <div class="grid" id="ui-grid"></div>
+
+  <script>
+    /* __INLINED_ICONS__ */
+
+    const renderCards = (containerId, names, fn) => {
+      const el = document.getElementById(containerId);
+      el.innerHTML = names
+        .map((name) => `<div class="card">
+          <div class="sizes">${fn(name, "ic-lg")}${fn(name, "ic-sm")}</div>
+          <div class="name">${name}</div>
+        </div>`)
+        .join("");
+    };
+
+    renderCards("weather-grid", Object.keys(WEATHER_BODIES), weatherIcon);
+    renderCards("ui-grid", Object.keys(UI_BODIES), uiIcon);
+
+    const btn = document.getElementById("btn-eink");
+    btn.addEventListener("click", () => {
+      document.body.classList.toggle("eink");
+      btn.classList.toggle("active");
+    });
+  </script>
+</body>
+</html>
