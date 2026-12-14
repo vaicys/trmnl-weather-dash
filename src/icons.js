@@ -40,17 +40,17 @@ const WEATHER_BODIES = {
       <line x1="10" y1="42" x2="54" y2="42"/><line x1="16" y1="50" x2="48" y2="50"/><line x1="12" y1="58" x2="42" y2="58"/>
     </g>`,
 
-  drizzle: `${CLOUD(36)}<g stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
-      <line x1="21" y1="43" x2="19.5" y2="47"/><line x1="33" y1="43" x2="31.5" y2="47"/><line x1="45" y1="43" x2="43.5" y2="47"/>
-      <line x1="17" y1="53" x2="15.5" y2="57"/><line x1="29" y1="53" x2="27.5" y2="57"/><line x1="41" y1="53" x2="39.5" y2="57"/>
+  "light-rain": `${CLOUD(36)}<g fill="currentColor">
+      <circle cx="26" cy="46" r="2.3"/><circle cx="38" cy="46" r="2.3"/>
+      <circle cx="32" cy="54" r="2.3"/>
     </g>`,
 
-  "heavy-rain": `${CLOUD(33, 3.4)}<g stroke="currentColor" stroke-width="3.4" stroke-linecap="round">
-      <line x1="16" y1="39" x2="10" y2="55"/><line x1="26" y1="39" x2="20" y2="55"/><line x1="36" y1="39" x2="30" y2="55"/>
-      <line x1="46" y1="39" x2="40" y2="55"/><line x1="55" y1="39" x2="49" y2="55"/>
-    </g>
-    <g stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
-      <line x1="8" y1="60" x2="14" y2="60"/><line x1="26" y1="60" x2="34" y2="60"/><line x1="46" y1="60" x2="52" y2="60"/>
+  rain: `${CLOUD(35)}<g stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+      <line x1="27" y1="42" x2="22" y2="55"/><line x1="41" y1="42" x2="36" y2="55"/>
+    </g>`,
+
+  "heavy-rain": `${CLOUD(34, 3.4)}<g stroke="currentColor" stroke-width="3.8" stroke-linecap="round">
+      <line x1="21" y1="41" x2="15" y2="57"/><line x1="34" y1="41" x2="28" y2="57"/><line x1="47" y1="41" x2="41" y2="57"/>
     </g>`,
 
   thunderstorm: `${CLOUD(33, 3.4)}<path d="M35 36L25 49H33L29 61L42 46H34L35 36Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>

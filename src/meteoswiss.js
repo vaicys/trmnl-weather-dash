@@ -48,22 +48,57 @@ export function zurichParts(input) {
 }
 
 /**
- * Maps official MeteoSwiss icon codes (1–42 day, 101–142 night) to our canonical icon set.
+ * Exhaustive official MeteoSwiss symbol map (1–42 day; 101–142 night = code - 100).
  */
+const METEOSWISS_ICON_MAP = {
+  1: "sunny",
+  2: "partly-cloudy",
+  3: "partly-cloudy",
+  4: "cloudy",
+  5: "cloudy",
+  6: "light-rain",     // sunny intervals, isolated showers
+  7: "sleet",          // sunny intervals, isolated sleet
+  8: "snow",           // sunny intervals, snow showers
+  9: "light-rain",     // overcast, some rain showers
+  10: "sleet",         // overcast, some sleet
+  11: "snow",          // overcast, some snow showers
+  12: "thunderstorm",  // sunny intervals, chance of thunderstorms
+  13: "thunderstorm",  // sunny intervals, possible thunderstorms
+  14: "light-rain",    // very cloudy, light rain
+  15: "sleet",         // very cloudy, light sleet
+  16: "snow",          // very cloudy, light snow showers
+  17: "rain",          // very cloudy, intermittent rain
+  18: "sleet",         // very cloudy, intermittent sleet
+  19: "snow",          // very cloudy, intermittent snow
+  20: "heavy-rain",    // very overcast, constant rain
+  21: "sleet",         // very overcast, frequent sleet
+  22: "snow",          // very overcast, heavy snow
+  23: "thunderstorm",  // very overcast, slight chance of storms
+  24: "thunderstorm",  // very overcast, storms
+  25: "thunderstorm",  // very cloudy, very stormy
+  26: "partly-cloudy", // high clouds
+  27: "fog",           // stratus
+  28: "fog",           // fog
+  29: "light-rain",    // sunny intervals, scattered showers
+  30: "snow",          // sunny intervals, scattered snow showers
+  31: "sleet",         // sunny intervals, scattered sleet
+  32: "thunderstorm",  // sunny intervals, thundery showers
+  33: "rain",          // short sunny intervals, frequent rain
+  34: "snow",          // short sunny intervals, frequent snowfalls
+  35: "cloudy",        // overcast and dry
+  36: "thunderstorm",  // partly sunny, slightly stormy
+  37: "snow",          // partly sunny, stormy snow showers
+  38: "thunderstorm",  // overcast, thundery showers
+  39: "sleet",         // overcast, thundery snow/rain showers
+  40: "thunderstorm",  // very cloudy, slightly stormy
+  41: "thunderstorm",  // overcast, slightly stormy
+  42: "snow",          // very cloudy, thundery snow showers
+};
+
 export function mapMeteoSwissIcon(code) {
   if (typeof code !== "number" || !Number.isFinite(code)) return "cloudy";
   const c = code > 100 ? code - 100 : code;
-
-  if (c === 1) return "sunny";
-  if (c === 2 || c === 3 || c === 26) return "partly-cloudy";
-  if (c === 4 || c === 5 || c === 35) return "cloudy";
-  if (c === 27 || c === 28) return "fog";
-  if (c === 6 || c === 9 || c === 14 || c === 17 || c === 29 || c === 32 || c === 33) return "drizzle";
-  if (c === 20 || c === 23) return "heavy-rain";
-  if (c === 7 || c === 10 || c === 15 || c === 18 || c === 21 || c === 24 || c === 31) return "sleet";
-  if (c === 8 || c === 11 || c === 16 || c === 19 || c === 22 || c === 25 || c === 30 || c === 34) return "snow";
-  if (c === 12 || c === 13 || (c >= 36 && c <= 42)) return "thunderstorm";
-  return "cloudy";
+  return METEOSWISS_ICON_MAP[c] || "cloudy";
 }
 
 /**
@@ -109,18 +144,27 @@ export function parseSmnCsv(csvText, stationCodes = DEFAULT_STATIONS) {
 }
 
 /**
- * Refines the current weather condition using real-time 10-min precipitation (mm / 10min).
+ * Sets current rain state from actual measured 10-min SMN rain gauge (rre150z0 in mm/10min),
+ * not prognosis:
+ *   >= 1.0 mm/10min (≥ 6.0 mm/h) → heavy-rain
+ *   >= 0.4 mm/10min (≥ 2.4 mm/h) → rain
+ *   >= 0.1 mm/10min (≥ 0.6 mm/h) → light-rain
+ *    = 0.0 mm/10min              → demote prognosis-only rain back to cloudy
  */
 function applyLiveRainOverride(condition, precip10m) {
-  if (typeof precip10m !== "number" || !Number.isFinite(precip10m) || precip10m < 0.1) {
+  if (typeof precip10m !== "number" || !Number.isFinite(precip10m)) {
     return condition;
   }
-  // Keep snow/sleet/thunderstorm intact; promote dry or light rain when real rain is measured
   if (condition === "thunderstorm" || condition === "snow" || condition === "sleet") {
     return condition;
   }
-  if (precip10m >= 0.8) return "heavy-rain";
-  return condition === "heavy-rain" ? "heavy-rain" : "drizzle";
+  if (precip10m >= 1.0) return "heavy-rain";
+  if (precip10m >= 0.4) return "rain";
+  if (precip10m >= 0.1) return "light-rain";
+  if (condition === "light-rain" || condition === "rain" || condition === "heavy-rain") {
+    return "cloudy";
+  }
+  return condition;
 }
 
 /**
@@ -197,20 +241,11 @@ export function normalizeMeteoSwiss(plzData, smnData, now = new Date()) {
   const nowMs = now.getTime();
   const zNow = zurichParts(nowMs);
 
-  // Current 10-min localized precipitation from PLZ graph (if available)
-  let plzPrecip10m = null;
-  const p10 = plzData?.graph?.precipitation10m;
-  if (Array.isArray(p10) && typeof plzData?.graph?.start === "number") {
-    const slot = Math.floor((nowMs - plzData.graph.start) / 600_000);
-    if (slot >= 0 && slot < p10.length && typeof p10[slot] === "number") {
-      plzPrecip10m = p10[slot];
-    }
-  }
-
-  const livePrecip10m = Math.max(smnData?.precip10m ?? 0, plzPrecip10m ?? 0);
+  // Use ONLY physical SMN 10-min rain gauge (rre150z0 in mm/10min) for live rain status.
+  const liveMeasuredPrecip10m = smnData?.precip10m ?? null;
   const rawIcon = plzData?.currentWeather?.iconV2 ?? plzData?.currentWeather?.icon;
   const baseCondition = mapMeteoSwissIcon(rawIcon);
-  const condition = applyLiveRainOverride(baseCondition, livePrecip10m);
+  const condition = applyLiveRainOverride(baseCondition, liveMeasuredPrecip10m);
 
   // Prefer localized PLZ temperature (matches Manegg elevation ~430m), fall back to SMN
   const tempC = plzData?.currentWeather?.temperature ?? smnData?.tempC ?? 0;

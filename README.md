@@ -10,7 +10,7 @@ Deployed as a Cloudflare Pages Function (`functions/index.js` → `src/worker.js
 - `/?transit=1` — Live weather + next 6 Manegg departures (≥ +8 min)
 - `&plz=8041` — Override Swiss postal code
 - `&format=html|fragment|json` — Output format (default: `html`)
-- `&mock=<scenario>` — Render a mock scenario (`sunny-steady`, `drizzle-clearing`, `heavy-rain-windy`, `busy-day`, `thunderstorm`, `cold-front`)
+- `&mock=<scenario>` — Render a mock scenario (`sunny-steady`, `light-rain-clearing`, `heavy-rain-windy`, `busy-day`, `thunderstorm`, `cold-front`)
 
 ## Local Development
 

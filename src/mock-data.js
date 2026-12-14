@@ -29,10 +29,10 @@ export const MOCK_SCENARIOS = {
     transitions: [],
     transit: MOCK_TRANSIT_STATES.normal,
   },
-  "drizzle-clearing": {
-    label: "Drizzle Now → Clearing",
+  "light-rain-clearing": {
+    label: "Light Rain → Clearing",
     dateIso: "2026-10-18T08:15:00+02:00",
-    current: { condition: "drizzle", tempC: 9, windKmh: 14, gustKmh: 22 },
+    current: { condition: "light-rain", tempC: 9, windKmh: 14, gustKmh: 22 },
     remainingDay: { highC: 14, lowC: 8 },
     transitions: [
       { time: "11:00", condition: "cloudy" },
@@ -46,7 +46,7 @@ export const MOCK_SCENARIOS = {
     current: { condition: "heavy-rain", tempC: 8, windKmh: 31, gustKmh: 48 },
     remainingDay: { highC: 8, lowC: 3 },
     transitions: [
-      { time: "19:00", condition: "drizzle" },
+      { time: "19:00", condition: "rain" },
       { time: "21:00", condition: "cloudy" },
     ],
     transit: MOCK_TRANSIT_STATES.disrupted,
@@ -57,7 +57,7 @@ export const MOCK_SCENARIOS = {
     current: { condition: "partly-cloudy", tempC: 10, windKmh: 18, gustKmh: 29 },
     remainingDay: { highC: 17, lowC: 9 },
     transitions: [
-      { time: "10:00", condition: "drizzle" },
+      { time: "10:00", condition: "light-rain" },
       { time: "13:00", condition: "thunderstorm" },
       { time: "16:00", condition: "partly-cloudy" },
       { time: "19:00", condition: "sunny" },
@@ -70,7 +70,7 @@ export const MOCK_SCENARIOS = {
     current: { condition: "thunderstorm", tempC: 23, windKmh: 34, gustKmh: 54 },
     remainingDay: { highC: 23, lowC: 16 },
     transitions: [
-      { time: "18:00", condition: "drizzle" },
+      { time: "18:00", condition: "rain" },
       { time: "20:00", condition: "partly-cloudy" },
     ],
     transit: MOCK_TRANSIT_STATES.delayed,
