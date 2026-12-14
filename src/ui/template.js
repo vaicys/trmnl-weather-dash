@@ -2,7 +2,7 @@
  * Pure HTML templates for the TRMNL dashboard.
  */
 
-export function transitTemplate({ alertIcon, rows }) {
+export function transitTemplate({ header, alertIcon, rows }) {
   const items = rows
     .map((r) => {
       const time = r.cancelled ? `<s>${r.time}</s>` : r.time;
@@ -16,7 +16,7 @@ export function transitTemplate({ alertIcon, rows }) {
     .join("");
 
   return `<aside class="transit" aria-label="Transit departures">
-    <div class="transit-hdr"><span>Manegg</span>${alertIcon}</div>
+    <div class="transit-hdr"><span>${header}</span>${alertIcon}</div>
     <ul class="deps">${items}</ul>
   </aside>`;
 }

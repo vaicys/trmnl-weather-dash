@@ -11,6 +11,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = resolve(ROOT, "src");
 
 const MODULE_PATHS = [
+  "config.js",
   "ui/icons.js",
   "ui/styles.js",
   "ui/template.js",

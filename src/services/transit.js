@@ -4,10 +4,10 @@
  * preserving live delays and cancellations (showCancelled=1).
  */
 
+import { CONFIG } from "../config.js";
 import { zurichParts } from "./meteoswiss.js";
 
 const BASE_URL = "https://transport.opendata.ch/v1/stationboard";
-const MIN_BUFFER_MINUTES = 8;
 
 const TRANSIT_HEADERS = {
   "user-agent": "trmnl-weather-dash/1.0 (+https://github.com)",
@@ -35,15 +35,15 @@ function stationboardUrl(station, transportations) {
   return `${BASE_URL}?${params.toString()}`;
 }
 
-const TRAIN_BOARD_URL = stationboardUrl("Zürich Manegg", ["train"]);
-const BUS_BOARD_URL = stationboardUrl("Zürich, Manegg", ["bus"]);
+const TRAIN_BOARD_URL = stationboardUrl(CONFIG.transit.train.station, ["train"]);
+const BUS_BOARD_URL = stationboardUrl(CONFIG.transit.bus.station, ["bus"]);
 
 /**
  * Filters and normalizes stationboard entries for a specific line & direction.
  */
 export function parseLineDepartures(boardJson, { lineLabel, matchLine, matchTo }, now = new Date()) {
   const entries = boardJson?.stationboard || [];
-  const cutoffMs = now.getTime() + MIN_BUFFER_MINUTES * 60_000;
+  const cutoffMs = now.getTime() + CONFIG.transit.minBufferMinutes * 60_000;
   const departures = [];
   let disruption = false;
 
@@ -81,7 +81,7 @@ export function parseLineDepartures(boardJson, { lineLabel, matchLine, matchTo }
       cancelled,
     });
 
-    if (departures.length >= 6) break;
+    if (departures.length >= CONFIG.transit.maxDepartures) break;
   }
 
   return { line: lineLabel, disruption, departures };
@@ -91,10 +91,18 @@ export function parseLineDepartures(boardJson, { lineLabel, matchLine, matchTo }
  * Fetches live departures for configured train and bus lines.
  */
 export async function fetchTransit(now = new Date()) {
-  const cfCache = { cacheTtl: 30, cacheEverything: true };
+  const cfCache = { cacheTtl: CONFIG.transit.cacheTtlSeconds, cacheEverything: true };
   const [trainRes, busRes] = await Promise.allSettled([
-    fetch(TRAIN_BOARD_URL, { headers: TRANSIT_HEADERS, cf: cfCache }),
-    fetch(BUS_BOARD_URL, { headers: TRANSIT_HEADERS, cf: cfCache }),
+    fetch(TRAIN_BOARD_URL, {
+      headers: TRANSIT_HEADERS,
+      cf: cfCache,
+      signal: AbortSignal.timeout(CONFIG.fetchTimeoutMs),
+    }),
+    fetch(BUS_BOARD_URL, {
+      headers: TRANSIT_HEADERS,
+      cf: cfCache,
+      signal: AbortSignal.timeout(CONFIG.fetchTimeoutMs),
+    }),
   ]);
 
   const [trainJson, busJson] = await Promise.all([
@@ -102,13 +110,16 @@ export async function fetchTransit(now = new Date()) {
     busRes.status === "fulfilled" && busRes.value.ok ? busRes.value.json() : null,
   ]);
 
+  const { train, bus } = CONFIG.transit;
+
   const s4 = parseLineDepartures(
     trainJson,
     {
-      lineLabel: "S4",
+      lineLabel: train.line,
       matchLine: (name, number, cat) =>
-        /^S\s*4$/i.test(name) || (String(cat).toUpperCase() === "S" && number === "4"),
-      matchTo: (to) => /Zürich\s+HB/i.test(to),
+        name.replace(/\s+/g, "").toUpperCase() === train.line.toUpperCase() ||
+        (String(cat).toUpperCase() === train.category && number === train.number),
+      matchTo: (to) => train.toPattern.test(to),
     },
     now
   );
@@ -116,9 +127,9 @@ export async function fetchTransit(now = new Date()) {
   const bus70 = parseLineDepartures(
     busJson,
     {
-      lineLabel: "70",
-      matchLine: (name, number) => /\b70\b/.test(name) || number === "70",
-      matchTo: (to) => /Wollishofen|Morgental/i.test(to),
+      lineLabel: bus.line,
+      matchLine: (name, number) => number === bus.number || name.includes(bus.number),
+      matchTo: (to) => bus.toPattern.test(to),
     },
     now
   );

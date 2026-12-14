@@ -8,6 +8,8 @@
  *     10-min localized precipitation, remaining-day hourly temps, and 3-hourly transitions.
  */
 
+import { CONFIG } from "../config.js";
+
 const SMN_STATION_URL = (station) => {
   const s = String(station).toLowerCase();
   return `https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/${s}/ogd-smn_${s}_t_now.csv`;
@@ -15,16 +17,13 @@ const SMN_STATION_URL = (station) => {
 const PLZ_DETAIL_URL = (plz) =>
   `https://app-prod-ws.meteoswiss-app.ch/v1/plzDetail?plz=${String(plz).padEnd(6, "0")}`;
 
-const TZ = "Europe/Zurich";
-const DEFAULT_PLZ = "8041";
-const DEFAULT_STATION = "sma"; // Zürich/Fluntern (official OGD-SMN per-station 10-min file)
 const METEO_HEADERS = {
   "user-agent": "trmnl-weather-dash/1.0 (+https://github.com)",
   accept: "application/json, text/plain, */*",
 };
 
 const ZURICH_FMT = new Intl.DateTimeFormat("en-GB", {
-  timeZone: TZ,
+  timeZone: CONFIG.timezone,
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
@@ -133,7 +132,7 @@ export function parseSmnCsv(csvText) {
   };
 
   return {
-    station: cols[0] || DEFAULT_STATION.toUpperCase(),
+    station: cols[0] || CONFIG.weather.station.toUpperCase(),
     tempC: num("tre200s0"),
     precip10m: num("rre150z0"),
     windKmh: num("fu3010z0"),
@@ -202,7 +201,7 @@ function extractRemainingDayTemps(plzData, nowMs, todayKey) {
   return null;
 }
 
-const SUN_EVENT_LEAD_MS = 2 * 3600_000; // Show sunrise/sunset 2 hours prior
+const SUN_EVENT_LEAD_MS = CONFIG.weather.sunEventLeadHours * 3600_000;
 
 /**
  * Extracts precise upcoming sunrise/sunset events for the zipcode within the next 2 hours.
@@ -299,11 +298,22 @@ export function normalizeMeteoSwiss(plzData, smnData, now = new Date()) {
 /**
  * Fetches live MeteoSwiss data (per-station OGD-SMN 10-min CSV + PLZ detail JSON in parallel).
  */
-export async function fetchMeteoSwiss({ plz = DEFAULT_PLZ, station = DEFAULT_STATION } = {}) {
-  const cfCache = { cacheTtl: 300, cacheEverything: true };
+export async function fetchMeteoSwiss({
+  plz = CONFIG.weather.plz,
+  station = CONFIG.weather.station,
+} = {}) {
+  const cfCache = { cacheTtl: CONFIG.weather.cacheTtlSeconds, cacheEverything: true };
   const [plzRes, smnRes] = await Promise.allSettled([
-    fetch(PLZ_DETAIL_URL(plz), { headers: METEO_HEADERS, cf: cfCache }),
-    fetch(SMN_STATION_URL(station), { headers: METEO_HEADERS, cf: cfCache }),
+    fetch(PLZ_DETAIL_URL(plz), {
+      headers: METEO_HEADERS,
+      cf: cfCache,
+      signal: AbortSignal.timeout(CONFIG.fetchTimeoutMs),
+    }),
+    fetch(SMN_STATION_URL(station), {
+      headers: METEO_HEADERS,
+      cf: cfCache,
+      signal: AbortSignal.timeout(CONFIG.fetchTimeoutMs),
+    }),
   ]);
 
   const [plzData, smnText] = await Promise.all([

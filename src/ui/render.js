@@ -2,6 +2,7 @@
  * Dashboard view-model formatting and rendering logic.
  */
 
+import { CONFIG } from "../config.js";
 import { weatherIcon, uiIcon } from "./icons.js";
 import { DASHBOARD_CSS } from "./styles.js";
 import {
@@ -19,9 +20,6 @@ const LT_MONTHS = [
   "sausio", "vasario", "kovo", "balandžio", "gegužės", "birželio",
   "liepos", "rugpjūčio", "rugsėjo", "spalio", "lapkričio", "gruodžio",
 ];
-
-const WIND_MIN_KMH = 25;
-const GUST_MIN_KMH = 40;
 
 export function formatUpdatedTime(dateIso) {
   const m = /T(\d{2}:\d{2})/.exec(dateIso);
@@ -52,7 +50,7 @@ export function computeRemainingExtreme(currentTempC, remainingDay) {
 export function computeWindAlert(current) {
   const wind = Math.round(current.windKmh ?? 0);
   const gust = Math.round(current.gustKmh ?? 0);
-  return wind >= WIND_MIN_KMH || gust >= GUST_MIN_KMH
+  return wind >= CONFIG.weather.windThresholdKmh || gust >= CONFIG.weather.gustThresholdKmh
     ? { isWindy: true, speedKmh: Math.max(wind, gust) }
     : { isWindy: false, speedKmh: 0 };
 }
@@ -64,11 +62,12 @@ function buildSortedDepartures(transit, updatedTime) {
   };
   const nowMin = toMin(updatedTime);
 
+  const max = CONFIG.transit.maxDepartures;
   const rows = [
     [transit.s4, "solid"],
     [transit.bus70, "outline"],
   ].flatMap(([lineData, badgeStyle]) =>
-    (lineData?.departures || []).slice(0, 6).map((dep) => ({
+    (lineData?.departures || []).slice(0, max).map((dep) => ({
       line: lineData.line,
       badgeStyle,
       time: dep.time,
@@ -81,7 +80,7 @@ function buildSortedDepartures(transit, updatedTime) {
 
   const allHaveTs = rows.every((r) => r.ts !== null);
   const key = (r) => (allHaveTs ? r.ts : r.min < nowMin - 60 ? r.min + 1440 : r.min);
-  return rows.sort((a, b) => key(a) - key(b)).slice(0, 6);
+  return rows.sort((a, b) => key(a) - key(b)).slice(0, max);
 }
 
 export function renderDashboardFragment(data, options = {}) {
@@ -109,6 +108,7 @@ export function renderDashboardFragment(data, options = {}) {
 
   const transitHtml = showTransit
     ? transitTemplate({
+        header: CONFIG.transit.header,
         alertIcon: data.transit.s4?.disruption || data.transit.bus70?.disruption ? uiIcon("alert", "ic ic-alert") : "",
         rows: buildSortedDepartures(data.transit, updatedTime),
       })

@@ -154,6 +154,42 @@
 
   <script>
     /**
+ * Single source of truth for location, transit, threshold, and network configuration.
+ */
+
+const CONFIG = {
+  timezone: "Europe/Zurich",
+  fetchTimeoutMs: 5000,
+  weather: {
+    plz: "8041",
+    station: "sma",
+    windThresholdKmh: 25,
+    gustThresholdKmh: 40,
+    sunEventLeadHours: 2,
+    cacheTtlSeconds: 300,
+  },
+  transit: {
+    header: "Manegg",
+    minBufferMinutes: 8,
+    maxDepartures: 6,
+    cacheTtlSeconds: 30,
+    train: {
+      station: "Zürich Manegg",
+      line: "S4",
+      category: "S",
+      number: "4",
+      toPattern: /Zürich\s+HB/i,
+    },
+    bus: {
+      station: "Zürich, Manegg",
+      line: "70",
+      number: "70",
+      toPattern: /Wollishofen|Morgental/i,
+    },
+  },
+};
+
+/**
  * Minimal 1-bit monochrome Swiss line-illustration SVG icons.
  */
 
@@ -459,7 +495,7 @@ const DASHBOARD_CSS = `
  * Pure HTML templates for the TRMNL dashboard.
  */
 
-function transitTemplate({ alertIcon, rows }) {
+function transitTemplate({ header, alertIcon, rows }) {
   const items = rows
     .map((r) => {
       const time = r.cancelled ? `<s>${r.time}</s>` : r.time;
@@ -473,7 +509,7 @@ function transitTemplate({ alertIcon, rows }) {
     .join("");
 
   return `<aside class="transit" aria-label="Transit departures">
-    <div class="transit-hdr"><span>Manegg</span>${alertIcon}</div>
+    <div class="transit-hdr"><span>${header}</span>${alertIcon}</div>
     <ul class="deps">${items}</ul>
   </aside>`;
 }
@@ -545,16 +581,13 @@ const SMN_STATION_URL = (station) => {
 const PLZ_DETAIL_URL = (plz) =>
   `https://app-prod-ws.meteoswiss-app.ch/v1/plzDetail?plz=${String(plz).padEnd(6, "0")}`;
 
-const TZ = "Europe/Zurich";
-const DEFAULT_PLZ = "8041";
-const DEFAULT_STATION = "sma"; // Zürich/Fluntern (official OGD-SMN per-station 10-min file)
 const METEO_HEADERS = {
   "user-agent": "trmnl-weather-dash/1.0 (+https://github.com)",
   accept: "application/json, text/plain, */*",
 };
 
 const ZURICH_FMT = new Intl.DateTimeFormat("en-GB", {
-  timeZone: TZ,
+  timeZone: CONFIG.timezone,
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
@@ -663,7 +696,7 @@ function parseSmnCsv(csvText) {
   };
 
   return {
-    station: cols[0] || DEFAULT_STATION.toUpperCase(),
+    station: cols[0] || CONFIG.weather.station.toUpperCase(),
     tempC: num("tre200s0"),
     precip10m: num("rre150z0"),
     windKmh: num("fu3010z0"),
@@ -732,7 +765,7 @@ function extractRemainingDayTemps(plzData, nowMs, todayKey) {
   return null;
 }
 
-const SUN_EVENT_LEAD_MS = 2 * 3600_000; // Show sunrise/sunset 2 hours prior
+const SUN_EVENT_LEAD_MS = CONFIG.weather.sunEventLeadHours * 3600_000;
 
 /**
  * Extracts precise upcoming sunrise/sunset events for the zipcode within the next 2 hours.
@@ -829,11 +862,22 @@ function normalizeMeteoSwiss(plzData, smnData, now = new Date()) {
 /**
  * Fetches live MeteoSwiss data (per-station OGD-SMN 10-min CSV + PLZ detail JSON in parallel).
  */
-async function fetchMeteoSwiss({ plz = DEFAULT_PLZ, station = DEFAULT_STATION } = {}) {
-  const cfCache = { cacheTtl: 180, cacheEverything: true };
+async function fetchMeteoSwiss({
+  plz = CONFIG.weather.plz,
+  station = CONFIG.weather.station,
+} = {}) {
+  const cfCache = { cacheTtl: CONFIG.weather.cacheTtlSeconds, cacheEverything: true };
   const [plzRes, smnRes] = await Promise.allSettled([
-    fetch(PLZ_DETAIL_URL(plz), { headers: METEO_HEADERS, cf: cfCache }),
-    fetch(SMN_STATION_URL(station), { headers: METEO_HEADERS, cf: cfCache }),
+    fetch(PLZ_DETAIL_URL(plz), {
+      headers: METEO_HEADERS,
+      cf: cfCache,
+      signal: AbortSignal.timeout(CONFIG.fetchTimeoutMs),
+    }),
+    fetch(SMN_STATION_URL(station), {
+      headers: METEO_HEADERS,
+      cf: cfCache,
+      signal: AbortSignal.timeout(CONFIG.fetchTimeoutMs),
+    }),
   ]);
 
   const [plzData, smnText] = await Promise.all([
@@ -855,8 +899,8 @@ async function fetchMeteoSwiss({ plz = DEFAULT_PLZ, station = DEFAULT_STATION } 
  * preserving live delays and cancellations (showCancelled=1).
  */
 
+
 const BASE_URL = "https://transport.opendata.ch/v1/stationboard";
-const MIN_BUFFER_MINUTES = 8;
 
 const TRANSIT_HEADERS = {
   "user-agent": "trmnl-weather-dash/1.0 (+https://github.com)",
@@ -884,15 +928,15 @@ function stationboardUrl(station, transportations) {
   return `${BASE_URL}?${params.toString()}`;
 }
 
-const TRAIN_BOARD_URL = stationboardUrl("Zürich Manegg", ["train"]);
-const BUS_BOARD_URL = stationboardUrl("Zürich, Manegg", ["bus"]);
+const TRAIN_BOARD_URL = stationboardUrl(CONFIG.transit.train.station, ["train"]);
+const BUS_BOARD_URL = stationboardUrl(CONFIG.transit.bus.station, ["bus"]);
 
 /**
  * Filters and normalizes stationboard entries for a specific line & direction.
  */
 function parseLineDepartures(boardJson, { lineLabel, matchLine, matchTo }, now = new Date()) {
   const entries = boardJson?.stationboard || [];
-  const cutoffMs = now.getTime() + MIN_BUFFER_MINUTES * 60_000;
+  const cutoffMs = now.getTime() + CONFIG.transit.minBufferMinutes * 60_000;
   const departures = [];
   let disruption = false;
 
@@ -930,7 +974,7 @@ function parseLineDepartures(boardJson, { lineLabel, matchLine, matchTo }, now =
       cancelled,
     });
 
-    if (departures.length >= 6) break;
+    if (departures.length >= CONFIG.transit.maxDepartures) break;
   }
 
   return { line: lineLabel, disruption, departures };
@@ -940,10 +984,18 @@ function parseLineDepartures(boardJson, { lineLabel, matchLine, matchTo }, now =
  * Fetches live departures for configured train and bus lines.
  */
 async function fetchTransit(now = new Date()) {
-  const cfCache = { cacheTtl: 30, cacheEverything: true };
+  const cfCache = { cacheTtl: CONFIG.transit.cacheTtlSeconds, cacheEverything: true };
   const [trainRes, busRes] = await Promise.allSettled([
-    fetch(TRAIN_BOARD_URL, { headers: TRANSIT_HEADERS, cf: cfCache }),
-    fetch(BUS_BOARD_URL, { headers: TRANSIT_HEADERS, cf: cfCache }),
+    fetch(TRAIN_BOARD_URL, {
+      headers: TRANSIT_HEADERS,
+      cf: cfCache,
+      signal: AbortSignal.timeout(CONFIG.fetchTimeoutMs),
+    }),
+    fetch(BUS_BOARD_URL, {
+      headers: TRANSIT_HEADERS,
+      cf: cfCache,
+      signal: AbortSignal.timeout(CONFIG.fetchTimeoutMs),
+    }),
   ]);
 
   const [trainJson, busJson] = await Promise.all([
@@ -951,13 +1003,16 @@ async function fetchTransit(now = new Date()) {
     busRes.status === "fulfilled" && busRes.value.ok ? busRes.value.json() : null,
   ]);
 
+  const { train, bus } = CONFIG.transit;
+
   const s4 = parseLineDepartures(
     trainJson,
     {
-      lineLabel: "S4",
+      lineLabel: train.line,
       matchLine: (name, number, cat) =>
-        /^S\s*4$/i.test(name) || (String(cat).toUpperCase() === "S" && number === "4"),
-      matchTo: (to) => /Zürich\s+HB/i.test(to),
+        name.replace(/\s+/g, "").toUpperCase() === train.line.toUpperCase() ||
+        (String(cat).toUpperCase() === train.category && number === train.number),
+      matchTo: (to) => train.toPattern.test(to),
     },
     now
   );
@@ -965,9 +1020,9 @@ async function fetchTransit(now = new Date()) {
   const bus70 = parseLineDepartures(
     busJson,
     {
-      lineLabel: "70",
-      matchLine: (name, number) => /\b70\b/.test(name) || number === "70",
-      matchTo: (to) => /Wollishofen|Morgental/i.test(to),
+      lineLabel: bus.line,
+      matchLine: (name, number) => number === bus.number || name.includes(bus.number),
+      matchTo: (to) => bus.toPattern.test(to),
     },
     now
   );
@@ -1072,6 +1127,7 @@ const MOCK_SCENARIOS = {
 
 
 
+
 const LT_WEEKDAYS = [
   "Sekmadienis", "Pirmadienis", "Antradienis", "Trečiadienis",
   "Ketvirtadienis", "Penktadienis", "Šeštadienis",
@@ -1081,9 +1137,6 @@ const LT_MONTHS = [
   "sausio", "vasario", "kovo", "balandžio", "gegužės", "birželio",
   "liepos", "rugpjūčio", "rugsėjo", "spalio", "lapkričio", "gruodžio",
 ];
-
-const WIND_MIN_KMH = 25;
-const GUST_MIN_KMH = 40;
 
 function formatUpdatedTime(dateIso) {
   const m = /T(\d{2}:\d{2})/.exec(dateIso);
@@ -1114,7 +1167,7 @@ function computeRemainingExtreme(currentTempC, remainingDay) {
 function computeWindAlert(current) {
   const wind = Math.round(current.windKmh ?? 0);
   const gust = Math.round(current.gustKmh ?? 0);
-  return wind >= WIND_MIN_KMH || gust >= GUST_MIN_KMH
+  return wind >= CONFIG.weather.windThresholdKmh || gust >= CONFIG.weather.gustThresholdKmh
     ? { isWindy: true, speedKmh: Math.max(wind, gust) }
     : { isWindy: false, speedKmh: 0 };
 }
@@ -1126,11 +1179,12 @@ function buildSortedDepartures(transit, updatedTime) {
   };
   const nowMin = toMin(updatedTime);
 
+  const max = CONFIG.transit.maxDepartures;
   const rows = [
     [transit.s4, "solid"],
     [transit.bus70, "outline"],
   ].flatMap(([lineData, badgeStyle]) =>
-    (lineData?.departures || []).slice(0, 6).map((dep) => ({
+    (lineData?.departures || []).slice(0, max).map((dep) => ({
       line: lineData.line,
       badgeStyle,
       time: dep.time,
@@ -1143,7 +1197,7 @@ function buildSortedDepartures(transit, updatedTime) {
 
   const allHaveTs = rows.every((r) => r.ts !== null);
   const key = (r) => (allHaveTs ? r.ts : r.min < nowMin - 60 ? r.min + 1440 : r.min);
-  return rows.sort((a, b) => key(a) - key(b)).slice(0, 6);
+  return rows.sort((a, b) => key(a) - key(b)).slice(0, max);
 }
 
 function renderDashboardFragment(data, options = {}) {
@@ -1171,6 +1225,7 @@ function renderDashboardFragment(data, options = {}) {
 
   const transitHtml = showTransit
     ? transitTemplate({
+        header: CONFIG.transit.header,
         alertIcon: data.transit.s4?.disruption || data.transit.bus70?.disruption ? uiIcon("alert", "ic ic-alert") : "",
         rows: buildSortedDepartures(data.transit, updatedTime),
       })

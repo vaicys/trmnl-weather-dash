@@ -8,6 +8,7 @@
  *   - ?mock=<scenario>   Optional mock scenario override for design testing
  */
 
+import { CONFIG } from "./config.js";
 import { fetchMeteoSwiss } from "./services/meteoswiss.js";
 import { fetchTransit } from "./services/transit.js";
 import {
@@ -70,7 +71,7 @@ export async function handleRequest(request, env, ctx) {
       if (cached) return cached;
     }
 
-    const plz = url.searchParams.get("plz") || "8041";
+    const plz = url.searchParams.get("plz") || CONFIG.weather.plz;
 
     try {
       const [weather, transit] = await Promise.all([
