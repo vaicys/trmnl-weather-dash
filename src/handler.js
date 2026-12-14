@@ -10,7 +10,6 @@
 
 import { fetchMeteoSwiss } from "./services/meteoswiss.js";
 import { fetchTransit } from "./services/transit.js";
-import { MOCK_SCENARIOS, MOCK_TRANSIT_STATES } from "./fixtures/scenarios.js";
 import {
   renderDashboardDocument,
   renderStyledFragment,
@@ -48,15 +47,18 @@ export async function handleRequest(request, env, ctx) {
     const format = url.searchParams.get("format") || "html";
     const mockKey = url.searchParams.get("mock");
 
-    // Optional mock mode for design/regression checks
-    if (mockKey && MOCK_SCENARIOS[mockKey]) {
-      const transitState = url.searchParams.get("transitState");
-      const base = MOCK_SCENARIOS[mockKey];
-      const data = {
-        ...base,
-        transit: (transitState && MOCK_TRANSIT_STATES[transitState]) || base.transit,
-      };
-      return respond(data, { showTransit, format, cacheSeconds: 0 });
+    // Optional mock mode for design/regression checks (lazy-loaded)
+    if (mockKey) {
+      const { MOCK_SCENARIOS, MOCK_TRANSIT_STATES } = await import("./fixtures/scenarios.js");
+      if (MOCK_SCENARIOS[mockKey]) {
+        const transitState = url.searchParams.get("transitState");
+        const base = MOCK_SCENARIOS[mockKey];
+        const data = {
+          ...base,
+          transit: (transitState && MOCK_TRANSIT_STATES[transitState]) || base.transit,
+        };
+        return respond(data, { showTransit, format, cacheSeconds: 0 });
+      }
     }
 
     // Short edge cache (60s with live transit, 180s for weather-only), keyed by canonical URL

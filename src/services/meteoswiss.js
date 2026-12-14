@@ -300,7 +300,7 @@ export function normalizeMeteoSwiss(plzData, smnData, now = new Date()) {
  * Fetches live MeteoSwiss data (per-station OGD-SMN 10-min CSV + PLZ detail JSON in parallel).
  */
 export async function fetchMeteoSwiss({ plz = DEFAULT_PLZ, station = DEFAULT_STATION } = {}) {
-  const cfCache = { cacheTtl: 180, cacheEverything: true };
+  const cfCache = { cacheTtl: 300, cacheEverything: true };
   const [plzRes, smnRes] = await Promise.allSettled([
     fetch(PLZ_DETAIL_URL(plz), { headers: METEO_HEADERS, cf: cfCache }),
     fetch(SMN_STATION_URL(station), { headers: METEO_HEADERS, cf: cfCache }),

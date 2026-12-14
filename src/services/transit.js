@@ -14,6 +14,16 @@ const TRANSIT_HEADERS = {
   accept: "application/json",
 };
 
+const STATIONBOARD_FIELDS = [
+  "stationboard/name",
+  "stationboard/category",
+  "stationboard/number",
+  "stationboard/to",
+  "stationboard/stop/departure",
+  "stationboard/stop/delay",
+  "stationboard/stop/cancelled",
+];
+
 function stationboardUrl(station, transportations) {
   const params = new URLSearchParams({
     station,
@@ -21,6 +31,7 @@ function stationboardUrl(station, transportations) {
     showCancelled: "1",
   });
   transportations.forEach((t) => params.append("transportations[]", t));
+  STATIONBOARD_FIELDS.forEach((f) => params.append("fields[]", f));
   return `${BASE_URL}?${params.toString()}`;
 }
 
