@@ -11,6 +11,8 @@ export const CONFIG = {
     windThresholdKmh: 25,
     gustThresholdKmh: 40,
     sunEventLeadHours: 2,
+    tempTargetHorizonHours: 24,
+    tempTargetMinDeltaC: 2,
     cacheTtlSeconds: 300,
   },
   transit: {

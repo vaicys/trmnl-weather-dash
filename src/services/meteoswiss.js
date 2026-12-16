@@ -165,39 +165,46 @@ function applyLiveRainOverride(condition, precip10m) {
 }
 
 /**
- * Extracts remaining-day high/low temperature (°C) from PLZ hourly graph (with daily fallback).
- * Uses graph.startLowResolution (tomorrow 00:00) as exact end-of-day cutoff to avoid per-hour Intl calls.
+ * Computes the next temperature target (maximum or minimum) over the next 24h
+ * regardless of day/night boundaries:
+ *  - Shows upcoming maximum until reached (within < 2°C), then switches to upcoming minimum
+ *    until reached, and vice versa.
+ *  - Returns null if no target differs from currentTempC by at least 2°C.
  */
-function extractRemainingDayTemps(plzData, nowMs, todayKey) {
+export function extractNextTempTarget(plzData, currentTempC, nowMs) {
+  const minDelta = CONFIG.weather.tempTargetMinDeltaC;
+  const horizonH = CONFIG.weather.tempTargetHorizonHours;
+  const cur = Math.round(currentTempC);
+
   const graph = plzData?.graph;
   const temps = graph?.temperatureMean1h;
   const start = graph?.start;
 
   if (Array.isArray(temps) && typeof start === "number") {
-    const endMs = typeof graph.startLowResolution === "number" ? graph.startLowResolution : start + 24 * 3600_000;
     const firstIdx = Math.max(0, Math.ceil((nowMs - start) / 3600_000));
-    const endIdx = Math.min(temps.length, Math.ceil((endMs - start) / 3600_000));
-    let highC = -Infinity;
-    let lowC = Infinity;
+    const endIdx = Math.min(temps.length, firstIdx + horizonH);
+
+    let maxVal = -Infinity, maxIdx = -1;
+    let minVal = Infinity, minIdx = -1;
+
     for (let i = firstIdx; i < endIdx; i++) {
       const v = temps[i];
-      if (typeof v === "number" && Number.isFinite(v)) {
-        if (v > highC) highC = v;
-        if (v < lowC) lowC = v;
-      }
+      if (typeof v !== "number" || !Number.isFinite(v)) continue;
+      if (v > maxVal) { maxVal = v; maxIdx = i; }
+      if (v < minVal) { minVal = v; minIdx = i; }
     }
-    if (highC !== -Infinity) return { highC, lowC };
+
+    if (maxIdx >= 0 && minIdx >= 0) {
+      const maxR = Math.round(maxVal);
+      const minR = Math.round(minVal);
+      const maxCand = maxR - cur >= minDelta ? { direction: "up", tempC: maxR } : null;
+      const minCand = cur - minR >= minDelta ? { direction: "down", tempC: minR } : null;
+
+      // Pick whichever turning point occurs first in time; once reached (< 2°C away), fall through to the other
+      return maxIdx <= minIdx ? (maxCand || minCand) : (minCand || maxCand);
+    }
   }
 
-  const todayForecast = (plzData?.forecast || plzData?.regionForecast || []).find(
-    (d) => d.dayDate === todayKey
-  );
-  if (todayForecast) {
-    return {
-      highC: todayForecast.temperatureMax,
-      lowC: todayForecast.temperatureMin,
-    };
-  }
   return null;
 }
 
@@ -290,7 +297,7 @@ export function normalizeMeteoSwiss(plzData, smnData, now = new Date()) {
     dateIso: zNow.isoLocal,
     updatedIso: zNow.isoLocal,
     current: { condition, tempC, windKmh, gustKmh },
-    remainingDay: extractRemainingDayTemps(plzData, nowMs, zNow.dateKey),
+    tempTarget: extractNextTempTarget(plzData, tempC, nowMs),
     transitions: extractTodayTransitions(plzData, condition, nowMs, zNow.dateKey),
   };
 }

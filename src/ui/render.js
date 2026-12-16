@@ -39,11 +39,12 @@ export function formatLithuanianDate(dateIso) {
 
 export function computeRemainingExtreme(currentTempC, remainingDay) {
   if (!remainingDay) return null;
+  const minDelta = CONFIG.weather.tempTargetMinDeltaC;
   const cur = Math.round(currentTempC);
   const high = Math.round(remainingDay.highC);
   const low = Math.round(remainingDay.lowC);
-  if (high > cur) return { direction: "up", tempC: high };
-  if (low < cur) return { direction: "down", tempC: low };
+  if (high - cur >= minDelta) return { direction: "up", tempC: high };
+  if (cur - low >= minDelta) return { direction: "down", tempC: low };
   return null;
 }
 
@@ -85,7 +86,10 @@ function buildSortedDepartures(transit, updatedTime) {
 
 export function renderDashboardFragment(data, options = {}) {
   const showTransit = Boolean(options.showTransit && data.transit);
-  const extreme = computeRemainingExtreme(data.current.tempC, data.remainingDay);
+  const extreme =
+    data.tempTarget !== undefined
+      ? data.tempTarget
+      : computeRemainingExtreme(data.current.tempC, data.remainingDay);
   const wind = computeWindAlert(data.current);
   const transitions = (data.transitions || []).slice(0, 2);
   const updatedTime = formatUpdatedTime(data.updatedIso || data.dateIso);
